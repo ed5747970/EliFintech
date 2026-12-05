@@ -1,0 +1,46 @@
+{
+  "name": "money-plan",
+  "productName": "Money Plan",
+  "version": "1.4.0",
+  "description": "A simple, private monthly budget and savings plan.",
+  "main": "main.js",
+  "author": "Elisar",
+  "license": "UNLICENSED",
+  "private": true,
+  "repository": "github:ed5747970/money-plan",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis portable --x64"
+  },
+  "build": {
+    "appId": "app.moneyplan.desktop",
+    "productName": "Money Plan",
+    "files": [
+      "main.js",
+      "preload.js",
+      "web/**",
+      "build/icon.png"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "artifactName": "Money-Plan-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Money-Plan-Portable-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.0.0"
+  }
+}
