@@ -243,7 +243,7 @@ function vAdd() {
   const accOpts = sel => st.accounts.map(a => `<option value="${a.id}"${a.id === sel ? ' selected' : ''}>${esc(a.name)} (${typeName(a.type)})</option>`).join('');
   let imp;
   if (!ui.imp) imp = `<label class="drop" id="drop"><input id="file" type="file" accept=".csv,.tsv,.txt,text/csv"><b>${T('בחרו קובץ CSV')}</b><span class="small">${T('או גררו אותו לכאן. רוב הבנקים וחברות האשראי מאפשרים להוריד את התנועות כקובץ. אם הורדתם קובץ Excel, פתחו אותו ושמרו בשם בפורמט CSV.')}</span></label>`;
-  if (!ui.imp && BANK) imp += `<p class="small" style="margin-top:8px">${T('אפשר גם לחבר את הבנק או כרטיס האשראי, והתנועות יורדות לבד.')} <button class="sm" data-go="accounts">${T('חיבור אוטומטי לבנק')}</button></p>`;
+  if (!ui.imp) { if (BANK) imp += `<p class="small" style="margin-top:8px">${T('אפשר גם לחבר את הבנק או כרטיס האשראי, והתנועות יורדות לבד.')} <button class="sm" data-go="accounts">${T('חיבור אוטומטי לבנק')}</button></p>`; }
   else {
     const I = ui.imp, m = I.map, an = I.an, r = MP.buildRows(an, m), F = k => L(MP.FIELDS[k]);
     const col = (k, none = true) => `<select data-map="${k}">${none ? `<option value="-1">${T('— ללא —')}</option>` : ''}${an.names.map((c, i) => `<option value="${i}"${m[k] === i ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
