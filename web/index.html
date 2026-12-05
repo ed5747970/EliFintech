@@ -7,6 +7,8 @@
 <meta name="description" content="ניהול כסף וחיסכון למשק הבית: כמה כסף באמת פנוי, תחזית תזרים ופעולות שחוסכות כסף. הנתונים נשמרים במכשיר שלך.">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#5b4cc4">
 <meta name="theme-color" content="#5b4cc4">
 <style>
 /* LOOK a calm, professional finance dashboard. Rubik (Hebrew + Latin), white top bar with logo, pill tabs,
@@ -35,6 +37,7 @@ nav.tabs{display:flex;gap:2px;flex-wrap:wrap;align-items:center}
 nav.tabs button{border:0;background:none;min-height:38px;padding:0 10px;border-radius:9px;color:var(--quiet);font-weight:500}
 nav.tabs button:hover{background:var(--accent-soft);color:var(--ink)}
 nav.tabs button[aria-current=page]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+nav.tabs #dlBtn,nav.tabs #instBtn{display:inline-flex;align-items:center;min-height:38px;padding:0 12px;border-radius:9px;background:var(--accent);color:#fff;font-weight:600;text-decoration:none;margin-inline-start:6px}nav.tabs #dlBtn:hover,nav.tabs #instBtn:hover{background:var(--accent-2);color:#fff}nav.tabs #dlBtn[hidden],nav.tabs #instBtn[hidden]{display:none}
 nav.tabs #langBtn{margin-inline-start:6px;padding:0 12px;border:1px solid var(--grid);color:var(--ink);gap:6px}
 nav.tabs #langBtn::before{content:"";width:16px;height:16px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18'/%3E%3C/svg%3E") center/contain no-repeat;opacity:.7}
 nav.tabs .cnt{display:inline-block;min-width:1.6em;border-radius:999px;background:var(--bad);color:#fff;font-size:11.5px;line-height:1.6;padding:0 5px;text-align:center}
@@ -152,6 +155,53 @@ footer{max-width:1200px;margin:0 auto;padding:18px max(14px,3vw) 40px;border-top
 @media(max-width:900px){.topin{padding-block:8px}nav.tabs{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-4px}nav.tabs::-webkit-scrollbar{display:none}nav.tabs button{flex:0 0 auto}}
 @media(max-width:640px){main{padding-top:16px;gap:16px}.wbar{padding:12px 14px 0}.wb{padding:12px 14px 16px}table.stack thead{display:none}table.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}table.stack td{border:0;padding:2px 0;text-align:start}.kpis{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.kpis .kpi:first-child{grid-column:1/-1}.kpi{padding:14px}.kpi b.v{font-size:22px}}
 @media(max-width:380px){.kpis{grid-template-columns:minmax(0,1fr)}}
+/* ===== COLOR LAYER (v2.3): kept as one block so it merges easily with other style changes ===== */
+:root{--c1:#6c5ce7;--c2:#00b894;--c3:#0984e3;--c4:#f39c12;--c5:#e84393;--grad:linear-gradient(135deg,#6c5ce7 0%,#8e7cf8 45%,#00cec9 100%)}
+body{background:radial-gradient(900px 420px at 0% -10%,color-mix(in srgb,#6c5ce7 14%,transparent),transparent 70%),radial-gradient(800px 400px at 100% 0%,color-mix(in srgb,#00cec9 12%,transparent),transparent 70%),radial-gradient(700px 500px at 50% 100%,color-mix(in srgb,#fd79a8 7%,transparent),transparent 70%),var(--bg);background-attachment:fixed}
+.topbar{border-bottom:0;box-shadow:0 1px 0 var(--grid)}
+.topbar::after{content:"";position:absolute;inset-inline:0;bottom:-3px;height:3px;background:linear-gradient(90deg,#6c5ce7,#00cec9,#fdcb6e,#fd79a8)}
+h1{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+nav.tabs button[aria-current=page]{background:var(--grad);color:#fff;box-shadow:0 3px 10px rgba(108,92,231,.3)}
+button.pri{background:var(--grad);border-color:transparent;box-shadow:0 3px 10px rgba(108,92,231,.3)}
+button.pri:hover{filter:brightness(1.06);background:var(--grad)}
+.sbar{background:linear-gradient(90deg,color-mix(in srgb,#6c5ce7 14%,var(--win)),color-mix(in srgb,#00cec9 12%,var(--win)),color-mix(in srgb,#fdcb6e 14%,var(--win)));border-color:color-mix(in srgb,#6c5ce7 30%,var(--grid))}
+/* stat cards: each one its own colour */
+.kpi{position:relative;overflow:hidden;--k:var(--c1)}
+.kpis .kpi:nth-child(2){--k:var(--c2)}.kpis .kpi:nth-child(3){--k:var(--c3)}.kpis .kpi:nth-child(4){--k:var(--c4)}.kpis .kpi:nth-child(5){--k:var(--c5)}
+.kpis .kpi:not(:first-child){background:linear-gradient(160deg,color-mix(in srgb,var(--k) 11%,var(--win)) 0%,var(--win) 60%);border-color:color-mix(in srgb,var(--k) 28%,var(--grid))}
+.kpis .kpi:not(:first-child)::before{content:"";position:absolute;inset-inline:0;top:0;height:4px;background:var(--k)}
+.kpis .kpi:not(:first-child)::after{content:"";position:absolute;width:90px;height:90px;border-radius:50%;inset-inline-end:-30px;bottom:-34px;background:color-mix(in srgb,var(--k) 12%,transparent)}
+.kpis .kpi:not(:first-child) b.v{color:color-mix(in srgb,var(--k) 55%,var(--ink))}
+.kpis .kpi:not(:first-child) details.how summary{color:color-mix(in srgb,var(--k) 75%,var(--ink))}
+.kpis .kpi:first-child{background:var(--grad)}
+.kpis .kpi:first-child::after{content:"";position:absolute;width:140px;height:140px;border-radius:50%;inset-inline-end:-40px;top:-50px;background:rgba(255,255,255,.12)}
+/* section windows: coloured marker beside the title, rotating colours */
+.wbar>span:first-child{display:inline-flex;align-items:center;gap:10px}
+.wbar>span:first-child::before{content:"";width:6px;height:20px;border-radius:3px;background:var(--w,var(--c1))}
+thead th{background:color-mix(in srgb,var(--w,var(--c1)) 7%,var(--win));color:color-mix(in srgb,var(--w,var(--c1)) 55%,var(--quiet))}
+/* pills */
+.f.gray{background:color-mix(in srgb,#0984e3 11%,var(--win));color:color-mix(in srgb,#0984e3 70%,var(--ink))}
+.f.acc{background:color-mix(in srgb,#6c5ce7 14%,var(--win))}
+/* findings: coloured side stripe and glowing dot */
+.finding{border-inline-start:4px solid color-mix(in srgb,var(--c1) 55%,var(--grid))}
+.dot{width:12px;height:12px;flex-basis:12px;margin-top:6px;box-shadow:0 0 0 4px color-mix(in srgb,var(--c1) 12%,transparent)}
+.group{background:linear-gradient(135deg,color-mix(in srgb,#6c5ce7 8%,var(--win)),color-mix(in srgb,#00cec9 7%,var(--win)))}
+.finding:has(>.dot[style*="good"]){border-inline-start-color:var(--good)}.finding:has(>.dot[style*="warn"]){border-inline-start-color:var(--warn)}.finding:has(>.dot[style*="bad"]){border-inline-start-color:var(--bad)}
+.finding:has(>.dot[style*="good"])>.dot{box-shadow:0 0 0 4px var(--good-soft)}.finding:has(>.dot[style*="warn"])>.dot{box-shadow:0 0 0 4px var(--warn-soft)}.finding:has(>.dot[style*="bad"])>.dot{box-shadow:0 0 0 4px var(--bad-soft)}
+/* categories */
+select.catsel{border-inline-start:4px solid var(--c);background-color:color-mix(in srgb,var(--c) 8%,var(--win))}
+.crow .mt i:not(.warn):not(.over){background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 60%,#fff))}
+.crow .mt{background:color-mix(in srgb,var(--c,#999) 12%,var(--line))}
+.crow .sw{width:12px;height:12px;border-radius:4px}
+.crow>span:first-child{font-weight:500}
+/* 6-month trend */
+.tb i{height:10px}.tb .ti{background:linear-gradient(90deg,#00b894,#55efc4)}.tb .to{background:linear-gradient(90deg,#6c5ce7,#a29bfe)}
+.mt i.sv{background:linear-gradient(90deg,#00b894,#55efc4)}
+/* import drop zone */
+.drop{background:linear-gradient(135deg,color-mix(in srgb,#6c5ce7 7%,var(--win)),color-mix(in srgb,#00cec9 8%,var(--win)));border-color:color-mix(in srgb,#6c5ce7 40%,var(--grid))}
+.drop b::before{background:var(--grad)}
+.seg button[aria-pressed=true]{color:var(--c1)}
+.md{border-top:5px solid transparent;border-image:linear-gradient(90deg,#6c5ce7,#00cec9,#fdcb6e,#fd79a8) 1;border-radius:18px}
 </style>
 </head>
 <body>
@@ -166,6 +216,8 @@ footer{max-width:1200px;margin:0 auto;padding:18px max(14px,3vw) 40px;border-top
     <button data-go="budget" data-t="תקציב">תקציב</button>
     <button data-go="accounts" data-t="חשבונות">חשבונות</button>
     <button data-act="settings" data-t="הגדרות">הגדרות</button>
+    <button data-act="install" id="instBtn" hidden data-t="התקנה">התקנה</button>
+    <a id="dlBtn" hidden href="https://github.com/ed5747970/EliFintech/releases/latest" target="_blank" rel="noopener" data-t="הורדה ל-Windows">הורדה ל-Windows</a>
     <button data-act="lang" id="langBtn" lang="en">English</button>
   </nav>
 </div></header>
@@ -173,7 +225,7 @@ footer{max-width:1200px;margin:0 auto;padding:18px max(14px,3vw) 40px;border-top
 <div class="sbar" id="demo" hidden><span data-t="אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.">אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.</span><button data-act="clear-demo" data-t="מחק אותם והתחל עם הנתונים שלי">מחק אותם והתחל עם הנתונים שלי</button></div>
 <div id="view"></div>
 </main>
-<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.2</p></footer>
+<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.4</p></footer>
 <div class="ov" id="ov" hidden><div class="md" role="dialog" aria-modal="true" id="md"></div></div>
 <div class="toast" id="toast" hidden><span id="tt"></span><button id="tb" type="button"></button></div>
 <script src="js/i18n.js"></script>

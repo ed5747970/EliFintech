@@ -2,6 +2,7 @@
 // Data is kept in the app's own folder on this computer (%APPDATA%\Money Plan).
 const { app, BrowserWindow, shell, Menu } = require('electron');
 const path = require('path');
+const bank = require('./bank/desktop');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -20,5 +21,5 @@ function createWindow() {
 
 Menu.setApplicationMenu(null);
 app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
-app.whenReady().then(createWindow);
+app.whenReady().then(() => { bank.setup(); createWindow(); });
 app.on('window-all-closed', () => app.quit());
