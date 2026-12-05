@@ -277,6 +277,6 @@ test('every translatable text has an English version', () => {
     const src = fs.readFileSync(path.join(__dirname, '../web/js', f), 'utf8');
     for (const m of src.matchAll(/\bT\('((?:[^'\\]|\\.)*)'/g)) { const k = m[1].replace(/\\'/g, "'"); if (EN[k] === undefined) missing.push(f + ': ' + k); }
   }
-  for (const c of [...MP.CAT_OUT, ...MP.CAT_IN, MP.CAT_NODETAIL, ...Object.values(MP.ACC_TYPES), ...Object.values(MP.FIELDS)]) if (EN[c] === undefined) missing.push('label: ' + c);
+  for (const c of [...MP.CAT_OUT, ...MP.CAT_IN, MP.CAT_NODETAIL, ...Object.values(MP.ACC_TYPES), ...Object.values(MP.FIELDS), ...Object.values(MP.BANK_FIELDS)]) if (EN[c] === undefined) missing.push('label: ' + c);
   assert.deepEqual(missing, []);
 });
