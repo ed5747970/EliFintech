@@ -7,7 +7,7 @@
   "author": "Elisar",
   "license": "UNLICENSED",
   "private": true,
-  "repository": "github:ed5747970/money-plan",
+  "repository": "github:ed5747970/EliFintech",
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win nsis portable --x64",
