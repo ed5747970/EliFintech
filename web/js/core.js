@@ -30,7 +30,7 @@ const fileHash = text => hash(text) + hash(text.length + '|' + text.slice(-2000)
 MP.lang = 'he';
 const EN = (typeof root !== 'undefined' && root && root.MP_EN) || (typeof require === 'function' ? (() => { try { return require('./i18n.js'); } catch (e) { return {}; } })() : {});
 const T = (s, p) => { let r = MP.lang === 'en' && EN[s] !== undefined ? EN[s] : s; if (p) r = r.replace(/\{(\w+)\}/g, (m, k) => p[k] !== undefined ? p[k] : m); return r; };
-MP.T = T; MP.EN = EN;
+MP.T = T; MP.EN = EN; MP.addDays = (s, k) => addDays(s, k);
 Object.assign(MP, { pad, addDays, diffDays, addMonths, addM, ymOf, monthEnd, round2, newId, hash, fileHash });
 
 /* ---------- text: decoding, CSV, numbers, dates ---------- */
@@ -488,7 +488,7 @@ MP.forecast = function (st, today, days) {
     for (let i = 1; i < 6; i++) {
       const p = addMonths(s.last.date, i, dom), d = a.type === 'card' ? chargeFor(p, bd) : p;
       if (d <= today) continue; if (d > end) break;
-      events.push({ date: d, amount: round2(s.sign * toMain(st, s.last.amount, s.last.cur)), type: 'recurring', label: s.desc + (a.type === 'card' ? T(' (ב"{name}")', { name: a.name }) : ''), series: s.key, ids: s.ids });
+      events.push({ date: d, amount: round2(s.sign * toMain(st, s.last.amount, s.last.cur)), type: 'recurring', cat: s.cat, label: s.desc + (a.type === 'card' ? T(' (ב"{name}")', { name: a.name }) : ''), series: s.key, ids: s.ids });
     }
   }
   /* d. everyday spending estimate from the last 3 complete months */

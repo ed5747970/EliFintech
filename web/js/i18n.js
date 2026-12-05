@@ -401,7 +401,32 @@
   "לחצו שוב לאישור": "Click again to confirm",
   "למחוק עם כל התנועות?": "Delete it with all its transactions?",
   "לחצו שוב כדי למחוק הכול": "Click again to delete everything",
-  "Hebrew text": "Hebrew text"
+  "Hebrew text": "Hebrew text",
+  "נתונים חלקיים": "Partial data",
+  "חסרים נתונים": "Data missing",
+  "הנמוכה ביותר {a}": "Lowest {a}",
+  "תצוגה מקדימה של גרף": "Chart preview",
+  "גרף יתרה חזויה": "Forecast balance chart",
+  "הנקודה הנמוכה": "Lowest point",
+  "כמה כסף באמת פנוי לכם?": "How much money do you really have free?",
+  "ייבאו קובץ תנועות מהבנק או מחברת האשראי, ותראו תזרים, תחזית ל-30 ול-90 יום, שווי נקי ופעולות שחוסכות כסף.": "Import a transactions file from your bank or card company, and see your cash flow, a 30- and 90-day forecast, net worth and actions that save money.",
+  "התנסות עם משק בית לדוגמה": "Try it with a sample household",
+  "תצוגה מקדימה עם נתונים פיקטיביים": "Preview with made-up data",
+  "נתונים לדוגמה": "Sample data",
+  "אחרי כרית ביטחון של {a}. זה הסכום שאפשר להעביר לחיסכון, להשקעה או לסגירת חוב בלי לרדת מתחת לכרית בחודש הקרוב.": "After a safety cushion of {a}. This is the amount you can move to savings, investments or paying off debt without dropping below your cushion in the coming month.",
+  "לא הוגדרה כרית ביטחון. אפשר להגדיר אותה בהגדרות.": "No safety cushion set. You can set one in Settings.",
+  "היתרה הנמוכה ב-30 יום": "Lowest balance in 30 days",
+  "כרית ביטחון": "Safety cushion",
+  "בחודש": "a month",
+  "אומדן": "Estimate",
+  "סך הכול עד {m} בחודש, לפי אומדן.": "Up to {m} a month in total, estimated.",
+  "טווח התחזית": "Forecast range",
+  "30 יום": "30 days",
+  "הזינו יתרה לחשבון העו\"ש כדי לראות את הגרף.": "Enter a balance for your checking account to see the chart.",
+  "יתרה חזויה": "Forecast balance",
+  "הנמוכה ביותר {a} ב-{d} · בסוף התקופה {b}": "Lowest {a} on {d} · {b} at the end",
+  "פירוט התחזית": "Forecast details",
+  "יציאה מהדוגמה": "Exit sample"
 };
   if (typeof module !== 'undefined' && module.exports) module.exports = MP_EN;
   if (root) root.MP_EN = MP_EN;

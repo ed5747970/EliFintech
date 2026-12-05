@@ -10,7 +10,7 @@ const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${pa
 const LK = 'moneyplan:';
 let TODAY = localToday();
 let st;
-const ui = { view: 'home', ym: TODAY.slice(0, 7), txMode: 'budget', q: '', accF: '', imp: null, rep: null };
+const ui = { range: 30, view: 'home', ym: TODAY.slice(0, 7), txMode: 'budget', q: '', accF: '', imp: null, rep: null };
 
 /* ---------- language ---------- */
 let LOC = 'he-IL';
@@ -21,7 +21,7 @@ function setLang(l) {
   document.title = T('Money Plan · תוכנית כסף');
   for (const el of $$('[data-t]')) el.textContent = T(el.dataset.t);
   $('#tabs').setAttribute('aria-label', T('מסכים'));
-  const b = $('#langBtn'); b.textContent = MP.lang === 'en' ? 'עברית' : 'English'; b.lang = MP.lang === 'en' ? 'he' : 'en';
+  const b = $('#langBtn'); $('#langTxt').textContent = MP.lang === 'en' ? 'עברית' : 'English'; b.lang = MP.lang === 'en' ? 'he' : 'en';
   b.setAttribute('aria-label', MP.lang === 'en' ? 'החלפת שפה לעברית' : 'Switch language to English');
 }
 const L = c => T(c);
@@ -101,7 +101,9 @@ function render() {
   $('#demo').hidden = !st.demo;
   $('#stat').textContent = T('סכומים ב{cur} · היום {d}', { cur: T(CURS[st.settings.cur] || st.settings.cur), d: dHe(TODAY) });
   $('#foot').textContent = window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
-  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.2' });
+  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.4' });
+  const cur = $(`#tabs [data-go="${ui.view}"] [data-t]`); $('#ptitle').textContent = !st.accounts.length && ui.view === 'home' ? T('ברוכים הבאים') : cur ? cur.textContent : '';
+  $('#foot').hidden = !st.accounts.length && ui.view === 'home'; document.body.classList.toggle('empty', !st.accounts.length);
   const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, budget: vBudget, accounts: vAccounts }[ui.view] || vHome;
   $('#view').innerHTML = V();
   if (ui.focus) { const el = document.getElementById(ui.focus); if (el) { el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); } ui.focus = null; }
@@ -114,19 +116,61 @@ const EVT = { card_known: 'חיוב אשראי שנקלט', installment: 'תשל
 const mnav = ym => `<div class="mnav"><button data-act="m-1" aria-label="${T('חודש קודם')}">${MP.lang === 'en' ? '‹' : '›'}</button><b>${mName(ym)}</b><button data-act="m+1" aria-label="${T('חודש הבא')}">${MP.lang === 'en' ? '›' : '‹'}</button></div>`;
 
 /* ---------- home ---------- */
+const qTag = s => s === 'full' ? '' : s === 'partial' ? `<span class="f warn">${T('נתונים חלקיים')}</span>` : `<span class="f gray">${T('חסרים נתונים')}</span>`;
+const PIN = { salary: ['var(--good)', 'משכורת'], card: ['var(--accent)', 'כרטיס אשראי'], mortgage: ['var(--warn)', 'משכנתא'] };
+const pinOf = e => e.type === 'card_known' || e.type === 'installment' ? 'card' : e.cat === 'משכורת' ? 'salary' : /משכנת|mortgage/i.test(e.label) ? 'mortgage' : null;
+/* forecast chart: SVG drawn from the forecast's own daily curve; the x axis is time, left to right */
+function chartSvg(f, fake) {
+  const W = 640, H = 230, pl = 8, pr = 64, pt = 18, pb = 28, pts = [[f.today, f.start], ...f.curve];
+  const vals = pts.map(p => p[1]), lo = Math.min(...vals, 0 < Math.min(...vals) ? Math.min(...vals) * .9 : Math.min(...vals)), hi = Math.max(...vals), pad = (hi - lo) * .12 || 1;
+  const y0 = lo - pad, y1 = hi + pad, X = i => pl + i / (pts.length - 1) * (W - pl - pr), Y = v => pt + (1 - (v - y0) / (y1 - y0)) * (H - pt - pb);
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('');
+  const area = `${line}L${X(pts.length - 1).toFixed(1)},${H - pb}L${X(0).toFixed(1)},${H - pb}Z`;
+  const ticks = [y0 + (y1 - y0) * .15, (y0 + y1) / 2, y1 - (y1 - y0) * .15];
+  const grid = ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="gl"/><text x="${W - pr + 8}" y="${(Y(v) + 4).toFixed(1)}" class="ax">${esc(fK(v))}</text>`).join('');
+  const zero = y0 < 0 && y1 > 0 ? `<line x1="${pl}" x2="${W - pr}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" class="zl"/>` : '';
+  const idx = Object.fromEntries(pts.map((p, i) => [p[0], i]));
+  const xl = [0, Math.round((pts.length - 1) / 2), pts.length - 1].map((i, k) => `<text x="${X(i).toFixed(1)}" y="${H - 8}" class="ax" text-anchor="${['start', 'middle', 'end'][k]}">${esc(dSh(pts[i][0]))}</text>`).join('');
+  const seen = {}, pins = (f.events || []).map(e => ({ e, k: pinOf(e) })).filter(x => x.k && idx[x.e.date] !== undefined && !seen[x.k + x.e.date] && (seen[x.k + x.e.date] = 1))
+    .map(({ e, k }) => { const i = idx[e.date]; return `<g class="pin"><line x1="${X(i).toFixed(1)}" x2="${X(i).toFixed(1)}" y1="${Y(pts[i][1]).toFixed(1)}" y2="${H - pb}" stroke="${PIN[k][0]}" class="pl"/><circle cx="${X(i).toFixed(1)}" cy="${Y(pts[i][1]).toFixed(1)}" r="4.5" fill="${PIN[k][0]}"/><title>${esc(dSh(e.date) + ' · ' + e.label + ' · ' + sgn(e.amount))}</title></g>`; }).join('');
+  const mi = idx[f.minDate] !== undefined ? idx[f.minDate] : 0, mx = X(mi), my = Y(pts[mi][1]), tx = Math.min(Math.max(mx, pl + 70), W - pr - 70);
+  const low = `<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="5.5" class="lowp"/><text x="${tx.toFixed(1)}" y="${(my + 22 > H - pb ? my - 12 : my + 22).toFixed(1)}" text-anchor="middle" class="lowt">${esc(T('הנמוכה ביותר {a}', { a: f0(f.min) }))}</text>`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(fake ? T('תצוגה מקדימה של גרף') : T('גרף יתרה חזויה'))}"><defs><linearGradient id="ga${fake ? 'f' : ''}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>${grid}${zero}<path d="${area}" fill="url(#ga${fake ? 'f' : ''})"/><path d="${line}" class="ln"/>${pins}${low}${xl}</svg>`;
+}
+const fK = v => { const a = Math.abs(v), s = v < 0 ? '−' : ''; return a >= 1e6 ? s + (a / 1e6).toFixed(1) + 'M' : a >= 1e4 ? s + Math.round(a / 1e3) + 'K' : a >= 1e3 ? s + (a / 1e3).toFixed(1) + 'K' : s + Math.round(a); };
+const legend = f => { const ks = [...new Set((f.events || []).map(pinOf).filter(Boolean))]; return ks.length ? `<div class="leg">${ks.map(k => `<span><i class="sw" style="background:${PIN[k][0]}"></i>${T(PIN[k][1])}</span>`).join('')}<span><i class="sw lowsw"></i>${T('הנקודה הנמוכה')}</span></div>` : ''; };
+
+function vLanding() {
+  /* fictional, clearly labelled numbers for the preview only */
+  const today = TODAY, curve = []; let b = 18400;
+  for (let i = 1; i <= 30; i++) { const d = MP.addDays(today, i); b += i === 3 ? -3100 : i === 10 ? 11800 : i === 15 ? -4600 : -260; curve.push([d, b]); }
+  const mn = curve.reduce((m, p) => p[1] < m[1] ? p : m, [today, 18400]);
+  const fake = { today, start: 18400, curve, min: mn[1], minDate: mn[0], events: [{ date: curve[2][0], type: 'card_known', label: T('כרטיס אשראי'), amount: -3100 }, { date: curve[9][0], type: 'recurring', cat: 'משכורת', label: T('משכורת'), amount: 11800 }, { date: curve[14][0], type: 'recurring', cat: 'משכנתא והלוואות', label: T('משכנתא'), amount: -4600 }] };
+  return `<div class="land">
+    <section class="land-a">
+      <p class="eyebrow">${T('תוכנית כסף')}</p>
+      <h2 class="land-h">${T('כמה כסף באמת פנוי לכם?')}</h2>
+      <p class="land-p">${T('ייבאו קובץ תנועות מהבנק או מחברת האשראי, ותראו תזרים, תחזית ל-30 ול-90 יום, שווי נקי ופעולות שחוסכות כסף.')}</p>
+      <div class="land-cta"><button class="pri lg" data-go="add">${T('ייבוא קובץ ראשון')}</button><button data-go="accounts">${T('הוספת חשבון')}</button></div>
+      <button class="link land-demo" data-act="demo">${T('התנסות עם משק בית לדוגמה')}</button>
+      <p class="land-note">${window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הכול נשמר רק במכשיר שלכם. שום נתון לא נשלח לשרת.')}</p>
+    </section>
+    <section class="land-b" aria-label="${T('תצוגה מקדימה עם נתונים פיקטיביים')}">
+      <div class="pv">
+        <span class="f acc pv-tag">${T('נתונים לדוגמה')}</span>
+        <div class="hero hero-sm"><span class="hero-l">${T('פנוי להקצאה')}</span><b class="hero-v num">${f0(9650)}</b><span class="hero-s">${T('אחרי כרית של {a}', { a: f0(3000) })}</span></div>
+        <div class="mets mets-sm"><div class="met"><span class="met-l">${T('יתרה חזויה בעוד 30 יום')}</span><b class="met-v num">${f0(b)}</b></div><div class="met"><span class="met-l">${T('שווי נקי')}</span><b class="met-v num">${f0(412300)}</b></div></div>
+        <div class="pv-chart">${chartSvg(fake, true)}${legend(fake)}</div>
+      </div>
+    </section>
+  </div>`;
+}
+
 function vHome() {
-  if (!st.accounts.length) return win(T('ברוכים הבאים'), `
-    <h2>${T('בואו נראה כמה כסף באמת פנוי לכם')}</h2>
-    <ol style="margin:0 0 14px;padding-inline-start:20px;line-height:1.9">
-      <li>${T('הוסיפו את החשבונות שלכם: חשבון עו"ש, כרטיסי אשראי, חסכונות והלוואות.')}</li>
-      <li>${T('ייבאו קובץ תנועות (CSV) מהבנק ופירוט מחברת האשראי, או הקלידו תנועות.')}</li>
-      <li>${T('עדכנו יתרות, ותקבלו תזרים, תחזית, סכום פנוי ושווי נקי.')}</li>
-    </ol>
-    <div class="row"><button class="pri" data-go="add">${T('ייבוא קובץ ראשון')}</button><button data-go="accounts">${T('הוספת חשבון')}</button><button data-act="demo">${T('הצג משק בית לדוגמה')}</button></div>
-    <p class="small" style="margin-top:12px">${T('הכול נשמר רק במכשיר שלכם. שום נתון לא נשלח לשרת.')}</p>`);
-  const h = MP.home(st, TODAY);
-  const kpi = (title, val, status, sub, how, reasons) => `<div class="kpi${status === 'na' ? ' na' : ''}"><div class="lbl"><span>${title}</span>${pill(status)}</div><b class="v">${val}</b>${sub ? `<span class="sub">${sub}</span>` : ''}<details class="how"><summary>${T('איך זה חושב?')}</summary>${how}${reasonsHtml(reasons)}</details></div>`;
+  if (!st.accounts.length) return vLanding();
+  const h = MP.home(st, TODAY), R = ui.range === 90 ? 90 : 30, F = R === 90 ? h.f90 : h.f30;
   const fl = h.flow, evOut = -fl.events.filter(e => e.amount < 0).reduce((s, e) => s + e.amount, 0), vr = fl.variable ? fl.variable.total : 0;
+  const how = (inner, reasons) => `<details class="how"><summary>${T('איך זה חושב?')}</summary>${inner}${reasonsHtml(reasons)}</details>`;
   const flowHow = bk([
     [T('נכנס לחשבונות עד היום'), sgn(fl.actualIn), 'pos'], [T('יצא מהחשבונות עד היום'), sgn(-fl.actualOut), 'neg'],
     [T('צפוי להיכנס עד סוף החודש'), sgn(fl.expIn), 'pos'], [T('צפוי לצאת: חיובים ידועים, חוזרים ותשלומים'), sgn(-evOut), 'neg'],
@@ -141,23 +185,40 @@ function vHome() {
   ]);
   const av = h.avail, avHow = bk([[T('היתרה הנמוכה הצפויה ב-30 הימים הקרובים ({d})', { d: dHe(av.minDate) }), f2(av.min)], [T('פחות כרית ביטחון (בהגדרות)'), sgn(-av.buffer)], [T('פנוי להקצאה'), f0(av.value), 't']]) + `<p class="small" style="margin-top:6px">${T('זה הסכום שאפשר להעביר לחיסכון, להשקעה או לסגירת חוב בלי לרדת מתחת לכרית בחודש הקרוב.')}</p>`;
   const w = h.worth, wHow = bk([...w.items.map(i => [`${esc(i.acc.name)} <span class="q">(${L(MP.ACC_TYPES[i.acc.type])})</span>`, i.value === null ? T('חסרה יתרה') : sgn(i.value), i.value === null ? 'q' : i.value < 0 ? 'neg' : '']), [T('שווי נקי'), f0(w.total), 't']]);
-  const k = `<div class="kpis">
-    ${kpi(T('תזרים {m}', { m: mName(TODAY.slice(0, 7)) }), sgn0(fl.net), fl.status, T('נכנס {a} · יצא {b} עד היום', { a: f0(fl.actualIn), b: f0(fl.actualOut) }), flowHow, fl.reasons)}
-    ${kpi(T('יתרה חזויה בעוד 30 יום'), h.f30.hasBalance ? f0(h.f30.endBalance) : '—', h.f30.status, h.f30.hasBalance ? T('היום {a} · נמוכה ביותר {b}', { a: f0(h.f30.start), b: f0(h.f30.min) }) : T('הזינו יתרה לחשבון העו"ש'), fHow(h.f30), h.f30.reasons)}
-    ${kpi(T('יתרה חזויה בעוד 90 יום'), h.f90.hasBalance ? f0(h.f90.endBalance) : '—', h.f90.status, h.f90.hasBalance ? T('נמוכה ביותר {a} ב-{d}', { a: f0(h.f90.min), d: dSh(h.f90.minDate) }) : '', fHow(h.f90), h.f90.reasons)}
-    ${kpi(T('פנוי להקצאה'), av.value === null ? '—' : f0(av.value), av.status, av.value === null ? T('צריך יתרת עו"ש') : av.buffer ? T('אחרי כרית של {a}', { a: f0(av.buffer) }) : T('לא הוגדרה כרית ביטחון'), avHow, av.reasons)}
-    ${kpi(T('שווי נקי'), w.status === 'na' ? '—' : f0(w.total), w.status, T('נכסים פחות חובות'), wHow, w.reasons)}
-  </div>`;
+  const hero = `<section class="hero">
+    <div class="hero-main"><div class="hero-top"><span class="hero-l">${T('פנוי להקצאה')}</span>${qTag(av.status)}</div>
+      <b class="hero-v num">${av.value === null ? '—' : f0(av.value)}</b>
+      <p class="hero-s">${av.value === null ? T('צריך יתרת עו"ש') : av.buffer ? T('אחרי כרית ביטחון של {a}. זה הסכום שאפשר להעביר לחיסכון, להשקעה או לסגירת חוב בלי לרדת מתחת לכרית בחודש הקרוב.', { a: f0(av.buffer) }) : T('לא הוגדרה כרית ביטחון. אפשר להגדיר אותה בהגדרות.')}</p>
+      ${how(avHow, av.reasons)}</div>
+    ${av.value === null ? '' : `<dl class="hero-facts"><div><dt>${T('היתרה הנמוכה ב-30 יום')}</dt><dd class="num">${f0(av.min)}</dd></div><div><dt>${T('כרית ביטחון')}</dt><dd class="num">${f0(av.buffer || 0)}</dd></div></dl>`}
+  </section>`;
+  const met = (title, val, status, sub, inner, reasons) => `<div class="met${status === 'na' ? ' na' : ''}"><div class="met-top"><span class="met-l">${title}</span>${qTag(status)}</div><b class="met-v num">${val}</b>${sub ? `<span class="met-s">${sub}</span>` : ''}${how(inner, reasons)}</div>`;
+  const mets = `<section class="mets">
+    ${met(T('תזרים {m}', { m: mName(TODAY.slice(0, 7)) }), sgn0(fl.net), fl.status, T('נכנס {a} · יצא {b} עד היום', { a: f0(fl.actualIn), b: f0(fl.actualOut) }), flowHow, fl.reasons)}
+    ${met(T('יתרה חזויה בעוד 30 יום'), h.f30.hasBalance ? f0(h.f30.endBalance) : '—', h.f30.status, h.f30.hasBalance ? T('היום {a} · נמוכה ביותר {b}', { a: f0(h.f30.start), b: f0(h.f30.min) }) : T('הזינו יתרה לחשבון העו"ש'), fHow(h.f30), h.f30.reasons)}
+    ${met(T('יתרה חזויה בעוד 90 יום'), h.f90.hasBalance ? f0(h.f90.endBalance) : '—', h.f90.status, h.f90.hasBalance ? T('נמוכה ביותר {a} ב-{d}', { a: f0(h.f90.min), d: dSh(h.f90.minDate) }) : '', fHow(h.f90), h.f90.reasons)}
+    ${met(T('שווי נקי'), w.status === 'na' ? '—' : f0(w.total), w.status, T('נכסים פחות חובות'), wHow, w.reasons)}
+  </section>`;
   const att = [];
-  if (h.reviews) att.push(`<div class="finding"><div class="dot" style="background:var(--warn)"></div><div class="body"><b>${T('{n} תנועות ממתינות לבדיקה', { n: h.reviews })}</b><div class="small">${T('התאמות שהמערכת לא בטוחה בהן. עד שתאשרו, המדדים מסומנים כחלקיים.')}</div><div class="acts"><button class="sm" data-go="review">${T('לבדיקה')}</button></div></div></div>`);
-  const miss = MP.missingFx(st); if (miss.length) att.push(`<div class="finding"><div class="dot" style="background:var(--bad)"></div><div class="body"><b>${T('חסר שער המרה ל-{c}', { c: esc(miss.join(', ')) })}</b><div class="small">${T('עד שתזינו שער, הסכומים נספרים כאילו הם בשקלים.')}</div><div class="acts"><button class="sm" data-act="settings">${T('הגדרות')}</button></div></div></div>`);
+  if (h.reviews) att.push(`<div class="alert"><span class="dot" style="background:var(--warn)"></span><div class="body"><b>${T('{n} תנועות ממתינות לבדיקה', { n: h.reviews })}</b> <span class="small">${T('התאמות שהמערכת לא בטוחה בהן. עד שתאשרו, המדדים מסומנים כחלקיים.')}</span></div><button class="sm" data-go="review">${T('לבדיקה')}</button></div>`);
+  const miss = MP.missingFx(st); if (miss.length) att.push(`<div class="alert"><span class="dot" style="background:var(--bad)"></span><div class="body"><b>${T('חסר שער המרה ל-{c}', { c: esc(miss.join(', ')) })}</b> <span class="small">${T('עד שתזינו שער, הסכומים נספרים כאילו הם בשקלים.')}</span></div><button class="sm" data-act="settings">${T('הגדרות')}</button></div>`);
   const o = MP.opportunities(st, TODAY), top = o.ops.filter(x => x.status === 'open').slice(0, 3);
-  if (top.length) att.push(`<div class="finding"><div class="dot" style="background:var(--good)"></div><div class="body"><b>${T('אפשר לחסוך עד {m} בחודש ({y} בשנה)', { m: f0(o.totals.potential), y: f0(o.totals.potential * 12) })}</b><div class="small">${top.map(x => esc(x.title)).join(' · ')}</div><div class="acts"><button class="sm" data-go="ops">${T('לכל ההזדמנויות')}</button></div></div></div>`);
-  const ev = ui.evAll ? h.f90.events : h.f90.events.filter(e => e.date <= h.f30.end), curve = Object.fromEntries(h.f90.curve);
-  const evRows = ev.map(e => `<tr><td class="num">${dSh(e.date)}</td><td>${esc(e.label)} <span class="f gray">${T(EVT[e.type] || '')}</span></td><td class="num ${e.amount < 0 ? 'neg' : 'pos'}">${sgn(e.amount)}</td><td class="num">${h.f90.hasBalance ? f0(curve[e.date]) : '—'}</td></tr>`).join('') || `<tr><td colspan="4" class="empty">${T('אין עדיין חיובים או הכנסות צפויים. ייבאו כמה חודשים של תנועות.')}</td></tr>`;
-  const evNote = T('חיובים והכנסות צפויים לפי מה שכבר נקלט, הוראות קבע ותנועות חוזרות, ותשלומים שנותרו. היתרה כוללת גם הוצאות שוטפות משוערות') + (h.f90.variable ? T(' של כ-{a} בחודש', { a: f0(h.f90.variable.avg) }) : '') + '.';
-  return `<div class="stack16">${k}${att.length ? `<div>${att.join('')}</div>` : ''}
-    ${win(T('צפי תזרים'), `<p class="small" style="margin-bottom:8px">${evNote}</p><div class="scroll"><table><thead><tr><th>${T('תאריך')}</th><th>${T('מה')}</th><th class="num">${T('סכום')}</th><th class="num">${T('יתרה צפויה')}</th></tr></thead><tbody>${evRows}</tbody></table></div><div class="row" style="margin-top:8px"><button class="sm" data-act="evall">${ui.evAll ? T('הצג רק 30 יום') : T('הצג את כל 90 הימים ({n})', { n: h.f90.events.length })}</button></div>`, ui.evAll ? T('90 יום') : T('30 הימים הקרובים'))}
+  const opsHtml = top.length ? `<ul class="opl">${top.map(x => `<li><b>${esc(x.title)}</b><span class="opl-v">${x.monthly ? `<span class="num">≈ ${f0(x.monthly)}</span> ${T('בחודש')} <span class="f gray">${T('אומדן')}</span>` : ''}</span><button class="link" data-go="ops">${T('לבדיקה')}</button></li>`).join('')}</ul>
+    ${o.totals.potential ? `<p class="small">${T('סך הכול עד {m} בחודש, לפי אומדן.', { m: f0(o.totals.potential) })}</p>` : ''}<button class="sm" data-go="ops">${T('לכל ההזדמנויות')}</button>`
+    : `<p class="small">${T('עוד לא נמצאו הזדמנויות. ייבאו לפחות חודשיים של תנועות מהבנק ומחברת האשראי.')}</p>`;
+  const seg = `<div class="seg" role="group" aria-label="${T('טווח התחזית')}"><button data-act="rng" data-n="30" aria-pressed="${R === 30}">${T('30 יום')}</button><button data-act="rng" data-n="90" aria-pressed="${R === 90}">${T('90 יום')}</button></div>`;
+  const chart = F.hasBalance ? `${chartSvg(F)}${legend(F)}` : `<p class="small empty-chart">${T('הזינו יתרה לחשבון העו"ש כדי לראות את הגרף.')}</p>`;
+  const curve = Object.fromEntries(F.curve);
+  const evRows = F.events.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(e => `<tr><td class="num">${dSh(e.date)}</td><td>${esc(e.label)} <span class="f gray">${T(EVT[e.type] || '')}</span></td><td class="num ${e.amount < 0 ? 'neg' : 'pos'}">${sgn(e.amount)}</td><td class="num">${F.hasBalance ? f0(curve[e.date]) : '—'}</td></tr>`).join('') || `<tr><td colspan="4" class="empty">${T('אין עדיין חיובים או הכנסות צפויים. ייבאו כמה חודשים של תנועות.')}</td></tr>`;
+  const evNote = T('חיובים והכנסות צפויים לפי מה שכבר נקלט, הוראות קבע ותנועות חוזרות, ותשלומים שנותרו. היתרה כוללת גם הוצאות שוטפות משוערות') + (F.variable ? T(' של כ-{a} בחודש', { a: f0(F.variable.avg) }) : '') + '.';
+  return `<div class="dash">
+    ${hero}${mets}${att.length ? `<div class="alerts">${att.join('')}</div>` : ''}
+    <div class="dgrid">
+      <section class="panel"><div class="ph"><div><h2>${T('יתרה חזויה')}</h2><p class="small">${F.hasBalance ? T('הנמוכה ביותר {a} ב-{d} · בסוף התקופה {b}', { a: f0(F.min), d: dSh(F.minDate), b: f0(F.endBalance) }) : ''}</p></div>${seg}</div>${chart}
+        <details class="fdet"><summary>${T('פירוט התחזית')} <span class="small">(${T('{n} שורות', { n: F.events.length })})</span></summary><p class="small" style="margin:8px 0">${evNote}</p><div class="scroll"><table><thead><tr><th>${T('תאריך')}</th><th>${T('מה')}</th><th class="num">${T('סכום')}</th><th class="num">${T('יתרה צפויה')}</th></tr></thead><tbody>${evRows}</tbody></table></div></details>
+      </section>
+      <section class="panel"><div class="ph"><h2>${T('הזדמנויות לחיסכון')}</h2></div>${opsHtml}</section>
+    </div>
   </div>`;
 }
 function groupEvents(events) {
@@ -354,7 +415,7 @@ function vOps() {
       <div class="bk" style="margin-top:6px"><span>${T('חיסכון משוער')}</span><span class="num pos">${T('{m} בחודש · {y} בשנה', { m: f0(o.monthly), y: f0(o.annual) })}</span><span>${T('עלות ביצוע')}</span><span class="num">${o.cost ? f0(o.cost) : T('ללא')}</span></div>
       <div style="margin-top:6px"><b>${T('הצעד:')}</b> ${esc(o.step)}</div>
       <div class="small" style="margin-top:4px"><b>${T('מאיפה המספר:')}</b> ${esc(o.basis)}</div>${obs}
-      <details class="how"><summary>${T('התנועות שמהן זה נגזר ({n})', { n: src.length })}</summary><table><tbody>${src.slice(0, 24).map(t => `<tr><td class="num">${dHe(t.date)}</td><td>${esc(t.desc)}</td><td class="small">${esc(accName(t.acc))}</td><td class="num">${esc(sgn(t.amount))}</td></tr>`).join('')}</tbody></table></details>
+      <details class="how"><summary>${T('התנועות שמהן זה נגזר ({n})', { n: src.length })}</summary><div class="scroll"><table><tbody>${src.slice(0, 24).map(t => `<tr><td class="num">${dHe(t.date)}</td><td>${esc(t.desc)}</td><td class="small">${esc(accName(t.acc))}</td><td class="num">${esc(sgn(t.amount))}</td></tr>`).join('')}</tbody></table></div></details>
       <div class="acts">${o.status === 'open' ? `<button class="sm pri" data-op="${esc(o.id)}|done">${T('ביצעתי')}</button><button class="sm" data-op="${esc(o.id)}|dismissed">${T('לא רלוונטי')}</button>` : `<button class="sm" data-op="${esc(o.id)}|">${T('בטל סימון')}</button>`}</div></div></div>`;
   };
   const groups = {}; for (const o of ops) (groups[o.target] = groups[o.target] || []).push(o);
@@ -479,6 +540,7 @@ document.addEventListener('click', e => {
     case 'settings': openSettings(); break;
     case 'lang': setLang(MP.lang === 'en' ? 'he' : 'en'); MP.reconcile(st); render(); break;
     case 'evall': ui.evAll = !ui.evAll; render(); break;
+    case 'rng': ui.range = +d.n === 90 ? 90 : 30; render(); break;
     case 'close': closeModal(); break;
     case 'demo': loadDemo(); toast(T('נטען משק בית לדוגמה.')); break;
     case 'clear-demo': wipeAll(); ui.view = 'home'; render(); break;
