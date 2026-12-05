@@ -479,6 +479,12 @@
   "חסר שדה בפרטי הכניסה.": "A login field is missing.",
   "סנכרון אחר עדיין רץ. חכו שיסתיים.": "Another sync is still running. Wait for it to finish.",
   "הסנכרון נכשל. ייתכן שאתר הבנק השתנה והחיבור הלא-רשמי צריך עדכון. בינתיים אפשר לייבא קובץ CSV מהבנק.": "The sync failed. The bank's website may have changed and the unofficial connection needs an update. Meanwhile you can import a CSV file from the bank.",
+  "התקנה": "Install",
+  "הורדה ל-Windows": "Download for Windows",
+  "התוכנה ל-Windows יכולה גם להוריד תנועות מהבנק לבד": "The Windows program can also download transactions from your bank by itself",
+  "התקנת האתר כאפליקציה במכשיר הזה": "Install the website as an app on this device",
+  "התקנה במחשב": "Install on your computer",
+  "התוכנה ל-Windows עובדת בלי דפדפן ויכולה להוריד תנועות מהבנק ומכרטיסי האשראי לבד. אפשר גם להתקין את האתר כאפליקציה (בכרום או Edge: כפתור \"התקנה\" למעלה, או בתפריט › \"התקנת אפליקציה\"). האתר המותקן לא מתחבר לבנק.": "The Windows program works without a browser and can download transactions from your bank and credit cards by itself. You can also install the website as an app (in Chrome or Edge: the \"Install\" button at the top, or menu › \"Install app\"). The installed website doesn't connect to banks.",
   "Hebrew text": "Hebrew text"
 };
   if (typeof module !== 'undefined' && module.exports) module.exports = MP_EN;

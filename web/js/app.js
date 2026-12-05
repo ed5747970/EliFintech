@@ -423,7 +423,7 @@ const when = s => s ? new Date(s).toLocaleString(LOC, { day: 'numeric', month: '
 const UNOFFICIAL = () => `<div class="finding" style="background:var(--warn-soft);border-color:transparent"><div class="dot" style="background:var(--warn)"></div><div class="body small" style="color:var(--ink)"><b>${T('חיבור לא רשמי, על אחריותכם')}</b><br>${T('הבנקים לא מציעים חיבור רשמי לאנשים פרטיים. התוכנה נכנסת לאתר הבנק בשמכם עם שם המשתמש והסיסמה שלכם, בחלון דפדפן נסתר במחשב הזה, בעזרת הספרייה החופשית israeli-bank-scrapers. זה עלול להפסיק לעבוד כשהבנק משנה את האתר, וייתכן שתנאי השימוש של הבנק לא מתירים זאת.')}<br>${T('פרטי הכניסה מוצפנים בהצפנה של Windows ונשמרים רק במחשב הזה. הם נשלחים רק לאתר הבנק עצמו, ולא לשום מקום אחר. הם לא נכללים בקובץ הגיבוי.')}</div></div>`;
 
 function bankWin() {
-  if (!BANK) return win(T('חיבור אוטומטי לבנק'), `<p class="small">${T('בתוכנה ל-Windows אפשר לחבר בנק או כרטיס אשראי, והתנועות יורדות לבד בלחיצה על "סנכרון עכשיו". באתר מייבאים קובץ CSV מהבנק.')} <a href="${RELEASES}" target="_blank" rel="noopener">${T('הורדת התוכנה ל-Windows')}</a></p>`);
+  if (!BANK) return win(T('חיבור אוטומטי לבנק'), `<p class="small">${T('בתוכנה ל-Windows אפשר לחבר בנק או כרטיס אשראי, והתנועות יורדות לבד בלחיצה על "סנכרון עכשיו". באתר מייבאים קובץ CSV מהבנק.')} <a href="${RELEASES}/latest" target="_blank" rel="noopener">${T('הורדת התוכנה ל-Windows')}</a></p>`);
   const info = ui.bankInfo || {};
   const rows = st.conns.map(c => {
     const accs = Object.values(c.accMap || {}).filter(id => st.accounts.some(a => a.id === id)).map(accName);
@@ -522,6 +522,7 @@ function openSettings() {
     <div class="row" style="margin-top:12px"><button class="pri" data-act="save-settings">${T('שמירה')}</button><button data-act="close">${T('סגירה')}</button></div>
     <div class="sect"><b>${T('גיבוי והעברה')}</b><p class="small">${T('הנתונים נשמרים רק במכשיר הזה. קובץ גיבוי מאפשר להעביר אותם למחשב אחר, לדפדפן אחר, או בין האתר לתוכנה.')}</p>
       <div class="row" style="margin-top:8px"><button data-act="backup">${T('שמירת גיבוי')}</button><label class="btn" style="color:var(--ink)">${T('טעינת גיבוי')}<input id="bload" type="file" accept=".json,application/json" hidden></label></div></div>
+    ${window.moneyplanDesktop ? '' : `<div class="sect"><b>${T('התקנה במחשב')}</b><p class="small">${T('התוכנה ל-Windows עובדת בלי דפדפן ויכולה להוריד תנועות מהבנק ומכרטיסי האשראי לבד. אפשר גם להתקין את האתר כאפליקציה (בכרום או Edge: כפתור "התקנה" למעלה, או בתפריט › "התקנת אפליקציה"). האתר המותקן לא מתחבר לבנק.')}</p><div class="row" style="margin-top:8px"><a class="btn" href="${RELEASES}/latest" target="_blank" rel="noopener">${T('הורדה ל-Windows')}</a></div></div>`}
     <div class="sect"><b>${T('משק בית לדוגמה')}</b><p class="small">${T('טוען נתונים פיקטיביים: שני חשבונות, כרטיס אשראי, משכורות, שכירות, משכנתא, זיכוי וקנייה ב-12 תשלומים. הנתונים שלכם יימחקו.')}</p><div class="row" style="margin-top:8px"><button data-act="demo">${T('טעינת הדוגמה')}</button></div></div>
     <div class="sect"><b>${T('מחיקת כל הנתונים')}</b><p class="small">${T('מוחק את כל החשבונות, התנועות וההגדרות במכשיר הזה. אי אפשר לבטל.')}</p><div class="row" style="margin-top:8px"><button data-act="wipe" id="wipe">${T('מחק הכול')}</button></div></div>`);
 }
@@ -615,6 +616,7 @@ document.addEventListener('click', e => {
       setLang($('#sLang').value); MP.reconcile(st); save(); closeModal(); render(); toast(T('ההגדרות נשמרו.')); break;
     }
     case 'backup': backup(); break;
+    case 'install': if (instEvt) { instEvt.prompt(); instEvt.userChoice.finally(() => { instEvt = null; $('#instBtn').hidden = true; }); } break;
     case 'bk-new': openConnect(); break;
     case 'bk-save': saveConnect(b); break;
     case 'bk-all': syncAll(); break;
@@ -666,5 +668,13 @@ document.addEventListener('drop', e => { const z = e.target.closest && e.target.
 
 let startLang = 'he'; try { startLang = localStorage.getItem(LK + 'lang') || ((navigator.language || '').startsWith('he') ? 'he' : 'he'); } catch (e) { }
 setLang(startLang); load(); render(); refreshBank();
+/* website only: install as an app, and a link to the Windows program (which can also sync banks) */
+let instEvt = null;
+if (!window.moneyplanDesktop) {
+  $('#dlBtn').hidden = false; $('#dlBtn').title = T('התוכנה ל-Windows יכולה גם להוריד תנועות מהבנק לבד');
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; $('#instBtn').hidden = false; $('#instBtn').title = T('התקנת האתר כאפליקציה במכשיר הזה'); });
+  window.addEventListener('appinstalled', () => { instEvt = null; $('#instBtn').hidden = true; });
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
+}
 window.__mp = { get st() { return st; }, ui };
 })();
