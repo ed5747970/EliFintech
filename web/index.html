@@ -31,8 +31,10 @@ a{color:var(--accent)}
 .app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;padding:22px 14px;background:var(--win);border-inline-end:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;padding:0 8px}
-.brand b{font-size:17px;font-weight:700;color:var(--hero)}
-@media (prefers-color-scheme:dark){.brand b{color:var(--ink)}}
+.wmk{font-weight:800;font-size:22px;letter-spacing:-.02em;line-height:1;color:var(--hero);direction:ltr;unicode-bidi:isolate;display:inline-flex;align-items:baseline;gap:0}
+.wmk .g{color:#19a35b}
+.wmk small{font-size:11px;font-weight:600;letter-spacing:.4em;color:var(--accent);margin-inline-start:8px}
+@media (prefers-color-scheme:dark){.wmk{color:var(--ink)}.wmk .g{color:#5fdc95}.wmk small{color:var(--accent-ink)}}
 .logo{width:34px;height:34px;flex:0 0 34px;border-radius:10px;display:block}
 nav.tabs{display:flex;flex-direction:column;gap:2px}
 nav.tabs button,.langb{justify-content:flex-start;border:0;background:none;min-height:40px;padding:0 10px;border-radius:10px;color:var(--quiet);font-weight:500;gap:10px;width:100%}
@@ -247,7 +249,7 @@ body.empty .pagehead{display:none}
 <body>
 <div class="app">
 <aside class="side">
-  <div class="brand"><svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#302451"/><rect x="9" y="22" width="5" height="9" rx="1.5" fill="#fff"/><rect x="16" y="17" width="5" height="14" rx="1.5" fill="#fff"/><rect x="23" y="12" width="5" height="19" rx="1.5" fill="#fff"/><rect x="30" y="8" width="3.5" height="23" rx="1.5" fill="#8fe0ae"/></svg><b data-t="תוכנית כסף">תוכנית כסף</b></div>
+  <div class="brand"><img class="logo" src="icon-192.png" alt=""><span class="wmk" aria-label="ELISAR FIN">ELI<span class="g">$</span>AR<small>FIN</small></span></div>
   <nav class="tabs" id="tabs">
     <button data-go="home"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span data-t="בית">בית</span></button>
     <button data-go="tx"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span data-t="תנועות">תנועות</span></button>
