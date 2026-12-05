@@ -1,26 +1,34 @@
-# Money Plan
+# Money Plan · תוכנית כסף
 
-A simple, private monthly budget: income vs. expenses, category budgets, a savings goal with suggested cuts, and manual entry or bank CSV upload. Currencies: NIS, US dollar and euro.
+ניהול כסף וחיסכון למשקי בית בישראל: כמה כסף באמת פנוי, תחזית תזרים ל-30 ול-90 יום, שווי נקי, ופעולות שחוסכות כסף, כל אחת עם המקור שלה.
 
-One codebase, two ways to use it:
+קוד אחד, שתי דרכים להשתמש בו:
 
-- **Website**: `web/index.html` is the whole app. It's published to GitHub Pages automatically when `web/` changes on `main`.
-- **Windows program**: an [Electron](https://www.electronjs.org/) wrapper (`main.js`) around the same page. Push a tag like `v1.4.0` and GitHub builds an installer and a portable `.exe` and attaches them to a Release.
+- **אתר:** התיקייה `web/` היא האפליקציה כולה (HTML ו-JavaScript, בלי שלב בנייה). היא מתפרסמת ל-GitHub Pages אוטומטית כשמשהו ב-`web/` משתנה ב-`main`.
+- **תוכנה לווינדוס:** מעטפת [Electron](https://www.electronjs.org/) (`main.js`) סביב אותו דף. דחיפת תגית כמו `v2.0.0` בונה התקנה וקובץ נייד ומצרפת אותם ל-Release.
 
-## Where data is kept
+## מבנה
 
-Nothing is sent to a server. The website keeps data in the visitor's browser (localStorage) on that device; the desktop program keeps it in `%APPDATA%\Money Plan`. **Settings › Save a backup** downloads a file you can load on another device, browser, or between the website and the program.
+- `web/js/core.js`: כל החישובים (ייבוא, כפילויות, התאמת אשראי, העברות, תשלומים, תחזית, שווי נקי, הזדמנויות). קוד דטרמיניסטי בלי DOM, ונבדק ב-Node.
+- `web/js/app.js`: המסכים, השמירה והאירועים.
+- `web/js/sample.js`: משק בית פיקטיבי לדוגמה ולבדיקות. `samples/` הם אותם קבצים כ-CSV לניסוי ידני.
+- `tests/`: בדיקות הקבלה. `docs/stage1.md`: מה מומש ומה הלאה.
 
-## Making a new release
+## איפה הנתונים נשמרים
 
-1. Change the app in `web/index.html` and bump the version in the footer and in `package.json`.
-2. Push to `main` (the website updates in a minute or two).
-3. Tag it: `git tag v1.4.1 && git push --tags` (the Windows build appears under Releases in about 5 minutes).
+שום דבר לא נשלח לשרת. באתר הנתונים נשמרים בדפדפן של המכשיר; בתוכנה הם נשמרים ב-`%APPDATA%\Money Plan`. בהגדרות › "שמירת גיבוי" מורידים קובץ שאפשר לטעון במכשיר אחר, או להעביר בין האתר לתוכנה.
 
-## Running locally
+## פיתוח
 
 ```
 npm install
-npm start               # opens the desktop window
-npm run dist:win        # builds the Windows .exe files into dist/
+npm test                # בדיקות הקבלה
+npm start               # פותח את חלון התוכנה
+npm run dist:win        # בונה את קובצי ה-.exe לתיקייה dist/
 ```
+
+## גרסה חדשה
+
+1. עדכנו את מספר הגרסה ב-`web/index.html` (בתחתית) וב-`package.json`.
+2. דחפו ל-`main` (האתר מתעדכן תוך דקה-שתיים).
+3. `git tag v2.0.1 && git push --tags` (ההתקנה לווינדוס מופיעה ב-Releases תוך כ-5 דקות).
