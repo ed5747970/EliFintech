@@ -54,7 +54,7 @@ const saveRaw = (id, raw) => { try { localStorage.setItem(LK + 'raw:' + id, JSON
 const dropRaw = id => { try { localStorage.removeItem(LK + 'raw:' + id); } catch (e) { } };
 function wipeAll() {
   for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith(LK) && k !== LK + 'lang') localStorage.removeItem(k); }
-  st = MP.newState(); save();
+  st = MP.newState(); save(); refreshBank();
 }
 
 /* ---------- formatting ---------- */
@@ -101,7 +101,7 @@ function render() {
   $('#demo').hidden = !st.demo;
   $('#stat').textContent = T('סכומים ב{cur} · היום {d}', { cur: T(CURS[st.settings.cur] || st.settings.cur), d: dHe(TODAY) });
   $('#foot').textContent = window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
-  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.2' });
+  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.3' });
   const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, budget: vBudget, accounts: vAccounts }[ui.view] || vHome;
   $('#view').innerHTML = V();
   if (ui.focus) { const el = document.getElementById(ui.focus); if (el) { el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); } ui.focus = null; }
@@ -241,6 +241,7 @@ function vAdd() {
   const accOpts = sel => st.accounts.map(a => `<option value="${a.id}"${a.id === sel ? ' selected' : ''}>${esc(a.name)} (${typeName(a.type)})</option>`).join('');
   let imp;
   if (!ui.imp) imp = `<label class="drop" id="drop"><input id="file" type="file" accept=".csv,.tsv,.txt,text/csv"><b>${T('בחרו קובץ CSV')}</b><span class="small">${T('או גררו אותו לכאן. רוב הבנקים וחברות האשראי מאפשרים להוריד את התנועות כקובץ. אם הורדתם קובץ Excel, פתחו אותו ושמרו בשם בפורמט CSV.')}</span></label>`;
+  if (!ui.imp && BANK) imp += `<p class="small" style="margin-top:8px">${T('אפשר גם לחבר את הבנק או כרטיס האשראי, והתנועות יורדות לבד.')} <button class="sm" data-go="accounts">${T('חיבור אוטומטי לבנק')}</button></p>`;
   else {
     const I = ui.imp, m = I.map, an = I.an, r = MP.buildRows(an, m), F = k => L(MP.FIELDS[k]);
     const col = (k, none = true) => `<select data-map="${k}">${none ? `<option value="-1">${T('— ללא —')}</option>` : ''}${an.names.map((c, i) => `<option value="${i}"${m[k] === i ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
@@ -393,11 +394,120 @@ function vAccounts() {
       ${isCard ? `<label>${T('יום חיוב בחודש')}<input type="number" min="1" max="28" data-af="${a.id}|billingDay" value="${MP.billingDayOf(st, a)}"></label><label>${T('משולם מחשבון')}<select data-af="${a.id}|payFrom"><option value="">${T('כל חשבון')}</option>${st.accounts.filter(x => x.type === 'bank').map(x => `<option value="${x.id}"${x.id === a.payFrom ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`
         : `<label>${['loan', 'mortgage'].includes(a.type) ? T('יתרת חוב') : T('יתרה')}<input type="number" step="any" data-af="${a.id}|balance" value="${a.balance ?? ''}" placeholder="${T('לא ידוע')}"></label><label>${T('נכון לתאריך')}<input type="date" data-af="${a.id}|balAsOf" value="${a.balAsOf || ''}"></label>`}
       <button class="sm" data-delacc="${a.id}">${T('מחק')}</button>
-      <p class="small" style="grid-column:1/-1">${T('{n} תנועות', { n })}${isCard ? ' · ' + T('חוב פתוח בכרטיס: {a}', { a: f0(-(bal || 0)) }) : liq && bal !== null ? ' · ' + T('יתרה היום: {a}', { a: f0(bal) }) + (a.balSrc === 'file' ? T(' (מתוך קובץ הבנק)') : '') : ''}</p></div>`;
+      <p class="small" style="grid-column:1/-1">${T('{n} תנועות', { n })}${isCard ? ' · ' + T('חוב פתוח בכרטיס: {a}', { a: f0(-(bal || 0)) }) : liq && bal !== null ? ' · ' + T('יתרה היום: {a}', { a: f0(bal) }) + (a.balSrc === 'file' ? T(' (מתוך קובץ הבנק)') : a.balSrc === 'sync' ? T(' (מהסנכרון האחרון)') : '') : ''}${a.sync && st.conns.some(c => c.id === a.sync) ? ' · ' + T('מסונכרן אוטומטית') : ''}</p></div>`;
   }).join('');
-  return win(T('החשבונות שלך'), `${rows || `<p class="small">${T('עוד אין חשבונות.')}</p>`}
+  return bankWin() + win(T('החשבונות שלך'), `${rows || `<p class="small">${T('עוד אין חשבונות.')}</p>`}
     <h3>${T('חשבון חדש')}</h3><div class="row"><label>${T('שם')}<input id="naN" placeholder="${esc(T('למשל: עו"ש בנק'))}"></label><label>${T('סוג')}<select id="naT">${Object.keys(MP.ACC_TYPES).map(k => `<option value="${k}">${typeName(k)}</option>`).join('')}</select></label><button class="pri" data-act="add-acc">${T('הוספה')}</button></div>
     <p class="small" style="margin-top:10px">${T('ביתרת עו"ש: אם בקובץ הבנק יש עמודת יתרה, היא תתעדכן לבד. תנועות שנקלטו אחרי תאריך היתרה מתווספות אליה. בכרטיס אשראי החוב מחושב מהפירוט, כולל תשלומים עתידיים.')}</p>`);
+}
+
+/* ---------- automatic bank sync (Windows program only) ---------- */
+const BANK = window.moneyplanBank || null;
+const RELEASES = 'https://github.com/ed5747970/EliFintech/releases';
+const STEP = { INITIALIZING: 'מכין את הדפדפן…', START_SCRAPING: 'פותח את אתר הבנק…', LOGGING_IN: 'נכנס לחשבון…', LOGIN_SUCCESS: 'נכנס. מוריד תנועות…', LOGIN_FAILED: 'הכניסה נכשלה', CHANGE_PASSWORD: 'הבנק מבקש להחליף סיסמה', END_SCRAPING: 'מסיים…', TERMINATING: 'סוגר את הדפדפן…' };
+const ERR = {
+  INVALID_PASSWORD: 'הבנק דחה את פרטי הכניסה. בדקו את שם המשתמש והסיסמה ועדכנו אותם.',
+  CHANGE_PASSWORD: 'הבנק מבקש להחליף סיסמה. היכנסו לאתר הבנק בדפדפן, החליפו סיסמה ועדכנו אותה כאן.',
+  ACCOUNT_BLOCKED: 'הבנק חסם את הכניסה. פנו לבנק כדי לשחרר את החסימה.',
+  TIMEOUT: 'אתר הבנק לא הגיב בזמן. ייתכן שהבנק ביקש קוד חד-פעמי (SMS). סמנו "להציג את חלון הבנק", נסו שוב והקלידו את הקוד בחלון שנפתח.',
+  TWO_FACTOR_RETRIEVER_MISSING: 'הבנק מבקש קוד חד-פעמי (SMS). סמנו "להציג את חלון הבנק", נסו שוב והקלידו את הקוד בחלון שנפתח.',
+  NO_BROWSER: 'לא נמצא Chrome או Edge במחשב. התקינו אחד מהם ונסו שוב.',
+  NO_CREDENTIALS: 'פרטי הכניסה לא שמורים במחשב הזה (למשל אחרי טעינת גיבוי). הזינו אותם שוב.',
+  NO_ENCRYPTION: 'Windows לא מאפשר כרגע הצפנה, ולכן פרטי הכניסה לא נשמרו.',
+  MISSING_FIELD: 'חסר שדה בפרטי הכניסה.',
+  BUSY: 'סנכרון אחר עדיין רץ. חכו שיסתיים.',
+  GENERIC: 'הסנכרון נכשל. ייתכן שאתר הבנק השתנה והחיבור הלא-רשמי צריך עדכון. בינתיים אפשר לייבא קובץ CSV מהבנק.'
+};
+const errText = t => T(ERR[t] || ERR.GENERIC);
+const when = s => s ? new Date(s).toLocaleString(LOC, { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+const UNOFFICIAL = () => `<div class="finding" style="background:var(--warn-soft);border-color:transparent"><div class="dot" style="background:var(--warn)"></div><div class="body small" style="color:var(--ink)"><b>${T('חיבור לא רשמי, על אחריותכם')}</b><br>${T('הבנקים לא מציעים חיבור רשמי לאנשים פרטיים. התוכנה נכנסת לאתר הבנק בשמכם עם שם המשתמש והסיסמה שלכם, בחלון דפדפן נסתר במחשב הזה, בעזרת הספרייה החופשית israeli-bank-scrapers. זה עלול להפסיק לעבוד כשהבנק משנה את האתר, וייתכן שתנאי השימוש של הבנק לא מתירים זאת.')}<br>${T('פרטי הכניסה מוצפנים בהצפנה של Windows ונשמרים רק במחשב הזה. הם נשלחים רק לאתר הבנק עצמו, ולא לשום מקום אחר. הם לא נכללים בקובץ הגיבוי.')}</div></div>`;
+
+function bankWin() {
+  if (!BANK) return win(T('חיבור אוטומטי לבנק'), `<p class="small">${T('בתוכנה ל-Windows אפשר לחבר בנק או כרטיס אשראי, והתנועות יורדות לבד בלחיצה על "סנכרון עכשיו". באתר מייבאים קובץ CSV מהבנק.')} <a href="${RELEASES}" target="_blank" rel="noopener">${T('הורדת התוכנה ל-Windows')}</a></p>`);
+  const info = ui.bankInfo || {};
+  const rows = st.conns.map(c => {
+    const accs = Object.values(c.accMap || {}).filter(id => st.accounts.some(a => a.id === id)).map(accName);
+    const run = ui.syncing === c.id, saved = !info.saved || info.saved.includes(c.id);
+    const status = run ? `<span class="f acc">${esc(T(STEP[ui.syncStep] || 'מסנכרן…'))}</span>`
+      : !saved ? `<span class="f warn">${T('צריך להזין פרטי כניסה')}</span>`
+      : c.lastError ? `<span class="f bad">${T('הסנכרון האחרון נכשל')}</span>`
+      : c.lastOk ? `<span class="f ok">${T('סונכרן {d}', { d: when(c.lastOk) })}</span>` : `<span class="f gray">${T('עוד לא סונכרן')}</span>`;
+    const res = c.lastResult && !c.lastError ? `<div class="small">${T('בסנכרון האחרון: {a} תנועות חדשות, {d} כבר היו', { a: c.lastResult.added, d: c.lastResult.dup })}${c.lastResult.pending ? ' · ' + T('{n} בהמתנה (ייקלטו כשיאושרו)', { n: c.lastResult.pending }) : ''}</div>` : '';
+    const err = c.lastError && !run ? `<div class="small" style="color:var(--bad);margin-top:4px">${esc(errText(c.lastError.type))}${c.lastError.msg ? `<br><span class="small">${T('פרטים טכניים')}: ${esc(c.lastError.msg)}</span>` : ''}</div>` : '';
+    return `<div class="finding"><div class="dot" style="background:${c.lastError ? 'var(--bad)' : 'var(--accent)'}"></div><div class="body">
+      <b>${esc(c.name || MP.bankName(c.company))}</b>${c.name && c.name !== MP.bankName(c.company) ? ` · <span class="small">${esc(MP.bankName(c.company))}</span>` : ''} ${status}
+      <div class="small">${accs.length ? T('חשבונות: {a}', { a: accs.map(esc).join(', ') }) : T('החשבונות ייווצרו בסנכרון הראשון.')}</div>${res}${err}
+      <div class="acts"><button class="sm pri" data-bsync="${c.id}"${ui.syncing ? ' disabled' : ''}>${T('סנכרון עכשיו')}</button><button class="sm" data-bedit="${c.id}"${run ? ' disabled' : ''}>${T('עדכון פרטי כניסה')}</button>
+      <label class="ck small"><input type="checkbox" data-bshow="${c.id}"${c.showBrowser ? ' checked' : ''}>${T('להציג את חלון הבנק')}</label>
+      <button class="sm" data-bdel="${c.id}"${run ? ' disabled' : ''}>${T('ניתוק')}</button></div></div></div>`;
+  }).join('');
+  const warn = info.encryption === false ? `<p class="small" style="color:var(--bad)">${errText('NO_ENCRYPTION')}</p>` : info.browser === false ? `<p class="small" style="color:var(--bad)">${errText('NO_BROWSER')}</p>` : '';
+  return win(T('חיבור אוטומטי לבנק ולאשראי'), `${UNOFFICIAL()}${warn}${rows}
+    <div class="row" style="margin-top:4px"><button class="pri" data-act="bk-new">${T('+ חיבור בנק או כרטיס')}</button>${st.conns.length > 1 ? `<button data-act="bk-all"${ui.syncing ? ' disabled' : ''}>${T('סנכרון הכול')}</button>` : ''}</div>
+    <p class="small" style="margin-top:10px">${T('התנועות עוברות את אותה בדיקה כמו ייבוא קובץ: מה שכבר קיים לא נוסף שוב, וכפילויות חשודות עוברות לבדיקה. תנועות שעדיין בהמתנה בבנק ייקלטו בסנכרון הבא, אחרי שיאושרו.')}</p>`, T('לא רשמי'));
+}
+const fieldsHtml = co => (MP.BANKS[co] || { fields: [] }).fields.map(f => `<label>${T(MP.BANK_FIELDS[f])}<input data-bf="${f}" type="${f === 'password' ? 'password' : f === 'email' ? 'email' : 'text'}" autocomplete="off" spellcheck="false"${f === 'phoneNumber' ? ' placeholder="+9725…"' : ''}></label>`).join('');
+const accChoices = co => { const k = (MP.BANKS[co] || {}).kind; return `<option value="">${T('חשבון חדש (ייווצר לבד)')}</option>` + st.accounts.filter(a => a.type === k).map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join(''); };
+function openConnect(id) {
+  const c = id && st.conns.find(x => x.id === id), co = c ? c.company : 'leumi';
+  const opts = kind => Object.entries(MP.BANKS).filter(([, b]) => b.kind === kind).map(([k]) => `<option value="${k}"${k === co ? ' selected' : ''}>${esc(MP.bankName(k))}</option>`).join('');
+  openModal(`<h2>${c ? T('עדכון פרטי כניסה') : T('חיבור לבנק או לכרטיס אשראי')}</h2>${UNOFFICIAL()}
+    <div class="fm"><label>${T('בנק או חברת אשראי')}<select id="bkCo"${c ? ' disabled' : ''}><optgroup label="${esc(T('בנקים'))}">${opts('bank')}</optgroup><optgroup label="${esc(T('כרטיסי אשראי'))}">${opts('card')}</optgroup></select></label>
+    ${c ? '' : `<label>${T('שם לחיבור')}<input id="bkName" value="${esc(MP.bankName(co))}"></label><label>${T('לאיזה חשבון?')}<select id="bkAcc">${accChoices(co)}</select></label>
+    <label>${T('בסנכרון הראשון, כמה זמן אחורה')}<select id="bkMonths">${[1, 3, 6, 12].map(m => `<option value="${m}"${m === 3 ? ' selected' : ''}>${T('{n} חודשים', { n: m })}</option>`).join('')}</select></label>`}</div>
+    <h3>${T('פרטי הכניסה לאתר הבנק')}</h3><div class="fm" id="bkFields">${fieldsHtml(co)}</div>
+    <label class="ck" style="margin-top:8px"><input type="checkbox" id="bkShow"${c && c.showBrowser ? ' checked' : ''}>${T('להציג את חלון הבנק בזמן הסנכרון (כדי להקליד קוד SMS אם הבנק מבקש)')}</label>
+    <div class="row" style="margin-top:12px"><button class="pri" data-act="bk-save" data-id="${c ? c.id : ''}">${c ? T('שמירה וסנכרון') : T('חיבור וסנכרון')}</button><button data-act="close">${T('ביטול')}</button></div>
+    <p class="small" id="bkMsg" style="color:var(--bad);margin-top:8px"></p>`);
+}
+async function saveConnect(b) {
+  const id = b.dataset.id, old = id && st.conns.find(x => x.id === id);
+  const co = old ? old.company : $('#bkCo').value, creds = {};
+  for (const i of $$('[data-bf]')) creds[i.dataset.bf] = i.value;
+  const miss = MP.BANKS[co].fields.find(f => !String(creds[f] || '').trim());
+  if (miss) { $('#bkMsg').textContent = T('חסר: {f}', { f: T(MP.BANK_FIELDS[miss]) }); $(`[data-bf="${miss}"]`).focus(); return; }
+  const c = old || { id: 'c' + MP.newId(), company: co, name: ($('#bkName').value || '').trim() || MP.bankName(co), target: $('#bkAcc').value || null, months: +$('#bkMonths').value || 3, accMap: {}, created: new Date().toISOString() };
+  c.showBrowser = $('#bkShow').checked;
+  b.disabled = true;
+  const r = await BANK.save(c.id, co, creds).catch(e => ({ success: false, errorType: 'GENERIC', errorMessage: e.message }));
+  for (const i of $$('[data-bf]')) i.value = '';
+  if (!r || !r.success) { b.disabled = false; $('#bkMsg').textContent = errText(r && r.errorType); return; }
+  if (!old) st.conns.push(c);
+  c.lastError = null; save(); closeModal(); await refreshBank(); syncConn(c.id);
+}
+async function refreshBank() {
+  if (!BANK) return;
+  try { ui.bankInfo = await BANK.info(); } catch (e) { ui.bankInfo = null; return; }
+  /* login details whose connection is gone (deleted, or data wiped) are removed from the computer */
+  for (const id of ui.bankInfo.saved || []) if (!st.conns.some(c => c.id === id)) BANK.forget(id);
+  if (ui.view === 'accounts' && $('#ov').hidden) render();
+}
+async function syncConn(id) {
+  const c = st.conns.find(x => x.id === id); if (!c || ui.syncing) return null;
+  ui.syncing = id; ui.syncStep = null; render();
+  let r; try { r = await BANK.sync(id, { startDate: MP.syncStart(c, TODAY), showBrowser: !!c.showBrowser }); } catch (e) { r = { success: false, errorType: 'GENERIC', errorMessage: e.message }; }
+  ui.syncing = null; ui.syncStep = null;
+  const cc = st.conns.find(x => x.id === id); if (!cc) { render(); return null; }
+  if (r && r.success) {
+    const s = MP.applySync(st, cc, r, new Date().toISOString(), TODAY);
+    cc.lastResult = { added: s.added, dup: s.dup, pending: s.pending };
+    save(); render();
+    toast(T('{b}: {a} תנועות חדשות.', { b: cc.name, a: s.added }) + (s.review ? ' ' + T('{n} מחכות לבדיקה.', { n: s.review }) : ''));
+    return s;
+  }
+  cc.lastSync = new Date().toISOString(); cc.lastError = { type: (r && r.errorType) || 'GENERIC', msg: ((r && r.errorMessage) || '').slice(0, 300) };
+  save(); render(); toast(cc.name + ': ' + errText(cc.lastError.type));
+  return null;
+}
+async function syncAll() { for (const c of st.conns.slice()) { if (ui.syncing) break; await syncConn(c.id); } }
+function otpModal(p) {
+  openModal(`<h2>${T('קוד חד-פעמי')}</h2><p class="small">${T('הבנק שלח קוד ב-SMS. הקלידו אותו כאן כדי להמשיך.')}</p>
+    <div class="fm" style="margin-top:10px"><label>${T('קוד')}<input id="otpCode" inputmode="numeric" autocomplete="one-time-code"></label></div>
+    <div class="row" style="margin-top:12px"><button class="pri" data-act="otp-ok" data-n="${p.n}">${T('אישור')}</button><button data-act="otp-no" data-n="${p.n}">${T('ביטול')}</button></div>`);
+}
+if (BANK) {
+  BANK.onProgress(p => { if (p && p.id === ui.syncing) { ui.syncStep = p.type; if ($('#ov').hidden) render(); } });
+  BANK.onOtp(p => otpModal(p));
 }
 
 /* ---------- settings ---------- */
@@ -468,11 +578,19 @@ document.addEventListener('click', e => {
     const i = st.imports.find(x => x.id === d.undoimp); if (!i || !armed(b, 'לחצו שוב לאישור')) return;
     st.txns = st.txns.filter(t => t.imp !== i.id); st.imports = st.imports.filter(x => x.id !== i.id); dropRaw(i.id); MP.reconcile(st); save(); render(); toast(T('הייבוא של "{f}" בוטל.', { f: i.file })); return;
   }
+  if (d.bsync) { syncConn(d.bsync); return; }
+  if (d.bedit) { openConnect(d.bedit); return; }
+  if (d.bdel) {
+    const c = st.conns.find(x => x.id === d.bdel); if (!c || !armed(b, 'לנתק? התנועות יישארו')) return;
+    st.conns = st.conns.filter(x => x !== c); for (const a of st.accounts) if (a.sync === c.id) delete a.sync;
+    if (BANK) BANK.forget(c.id); save(); render(); toast(T('החיבור נותק ופרטי הכניסה נמחקו מהמחשב. התנועות נשארו.')); return;
+  }
   if (d.delacc) {
     const a = st.accounts.find(x => x.id === d.delacc); if (!a || !armed(b, 'למחוק עם כל התנועות?')) return;
     for (const i of st.imports.filter(x => x.acc === a.id)) dropRaw(i.id);
     st.txns = st.txns.filter(t => t.acc !== a.id); st.imports = st.imports.filter(x => x.acc !== a.id); st.plans = st.plans.filter(p => p.acc !== a.id); st.accounts = st.accounts.filter(x => x.id !== a.id);
     for (const x of st.accounts) if (x.payFrom === a.id) x.payFrom = null;
+    for (const c of st.conns) { for (const k of Object.keys(c.accMap || {})) if (c.accMap[k] === a.id) delete c.accMap[k]; if (c.target === a.id) c.target = null; }
     MP.reconcile(st); save(); render(); return;
   }
   switch (d.act) {
@@ -497,6 +615,10 @@ document.addEventListener('click', e => {
       setLang($('#sLang').value); MP.reconcile(st); save(); closeModal(); render(); toast(T('ההגדרות נשמרו.')); break;
     }
     case 'backup': backup(); break;
+    case 'bk-new': openConnect(); break;
+    case 'bk-save': saveConnect(b); break;
+    case 'bk-all': syncAll(); break;
+    case 'otp-ok': case 'otp-no': { const code = d.act === 'otp-ok' ? ($('#otpCode').value || '') : ''; if (d.act === 'otp-ok' && !code.trim()) { $('#otpCode').focus(); return; } BANK.answerOtp(+d.n, code); closeModal(); break; }
     case 'wipe': if (!armed(b, 'לחצו שוב כדי למחוק הכול')) return; wipeAll(); closeModal(); ui.view = 'home'; render(); break;
   }
 });
@@ -515,6 +637,8 @@ document.addEventListener('change', e => {
   if (t.id === 'impAcc') { ui.imp.acc = t.value; const a = st.accounts.find(x => x.id === t.value); if (a && a.map && a.map.names === ui.imp.an.names.join('|')) { const { names, ...mm } = a.map; ui.imp.map = mm; } render(); return; }
   if (t.id === 'naType') { ui.imp.naType = t.value; if (t.value === 'card') ui.imp.map.sign = 'plusout'; render(); return; }
   if (t.id === 'naName') { ui.imp.naName = t.value; return; }
+  if (t.id === 'bkCo') { $('#bkFields').innerHTML = fieldsHtml(t.value); $('#bkAcc').innerHTML = accChoices(t.value); $('#bkName').value = MP.bankName(t.value); return; }
+  if (d.bshow) { const c = st.conns.find(x => x.id === d.bshow); if (c) { c.showBrowser = t.checked; save(); } return; }
   if (t.id === 'accF') { ui.accF = t.value; render(); return; }
   if (d.bud) { const v = parseFloat(t.value); st.settings.budgets = { ...st.settings.budgets }; if (v > 0) st.settings.budgets[d.bud] = v; else delete st.settings.budgets[d.bud]; save(); render(); return; }
   if (t.id === 'goal') { const v = parseFloat(t.value); st.settings.goal = v > 0 ? v : 0; save(); render(); return; }
@@ -541,6 +665,6 @@ document.addEventListener('dragleave', e => { const z = e.target.closest && e.ta
 document.addEventListener('drop', e => { const z = e.target.closest && e.target.closest('#drop'); if (z) { e.preventDefault(); handleFile(e.dataTransfer.files[0]); } });
 
 let startLang = 'he'; try { startLang = localStorage.getItem(LK + 'lang') || ((navigator.language || '').startsWith('he') ? 'he' : 'he'); } catch (e) { }
-setLang(startLang); load(); render();
+setLang(startLang); load(); render(); refreshBank();
 window.__mp = { get st() { return st; }, ui };
 })();
