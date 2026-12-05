@@ -77,8 +77,9 @@ const accName = id => (st.accounts.find(a => a.id === id) || {}).name || '—';
 const CURS = { ILS: 'שקל (₪)', USD: 'דולר ($)', EUR: 'אירו (€)' };
 const curOpts = sel => Object.entries(CURS).map(([c, l]) => `<option value="${c}"${c === sel ? ' selected' : ''}>${esc(T(l))}</option>`).join('');
 const pill = s => s === 'full' ? `<span class="f ok">${T('מלא')}</span>` : s === 'partial' ? `<span class="f warn">${T('חלקי')}</span>` : `<span class="f gray">${T('לא זמין')}</span>`;
-const COL = ['#5b4cc4', '#8a7de0', '#3f8fd6', '#6fb3e8', '#a17be0', '#c79be8', '#d9739e', '#e8a06f', '#d4b14a', '#8fa2b8', '#4fa38a', '#b8b4c8', '#c05a5a', '#7f8c3a', '#5a7fc0', '#999', '#b0a090', '#777'];
-const colOf = c => { const i = MP.CAT_OUT.indexOf(c); return i < 0 ? '#999' : COL[i % COL.length]; };
+const COL = ['#6c5ce7', '#e17055', '#00b894', '#fd79a8', '#0984e3', '#fdcb6e', '#00cec9', '#e84393', '#a29bfe', '#ff7675', '#55efc4', '#f39c12', '#d63031', '#636e72', '#e056fd', '#2d98da', '#20bf6b', '#95a5a6'];
+const COL_IN = ['#20bf6b', '#0fb9b1', '#26de81', '#2bcbba'];
+const colOf = c => { const i = MP.CAT_OUT.indexOf(c); if (i >= 0) return COL[i % COL.length]; const j = MP.CAT_IN.indexOf(c); return j >= 0 ? COL_IN[j % COL_IN.length] : '#95a5a6'; };
 const CERT = { high: ['ok', 'ודאות גבוהה', 'good'], medium: ['warn', 'ודאות בינונית', 'warn'], low: ['gray', 'ודאות נמוכה', 'grid'] };
 
 /* ---------- toast and modal ---------- */
@@ -103,11 +104,12 @@ function render() {
   $('#foot').textContent = window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
   $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.3' });
   const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, budget: vBudget, accounts: vAccounts }[ui.view] || vHome;
-  $('#view').innerHTML = V();
+  WI = 0; $('#view').innerHTML = V();
   if (ui.focus) { const el = document.getElementById(ui.focus); if (el) { el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); } ui.focus = null; }
 }
 const go = v => { ui.view = v; render(); window.scrollTo(0, 0); };
-const win = (title, body, side) => `<section class="win"><div class="wbar"><span>${title}</span>${side ? `<span>${side}</span>` : ''}</div><div class="wb">${body}</div></section>`;
+let WI = 0; const WC = ['--c1', '--c2', '--c3', '--c5', '--c4'];
+const win = (title, body, side) => `<section class="win" style="--w:var(${WC[WI++ % WC.length]})"><div class="wbar"><span>${title}</span>${side ? `<span>${side}</span>` : ''}</div><div class="wb">${body}</div></section>`;
 const bk = rows => `<div class="bk">${rows.map(r => r ? `<span class="${r[2] || ''}">${r[0]}</span><span class="num ${r[2] || ''}">${r[1]}</span>` : '').join('')}</div>`;
 const reasonsHtml = r => r && r.length ? `<ul class="reasons">${[...new Set(r)].map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
 const EVT = { card_known: 'חיוב אשראי שנקלט', installment: 'תשלום צפוי', recurring: 'חוזר' };
@@ -176,7 +178,7 @@ const KIND_TAG = {
 };
 function catSelect(id, cat, income) {
   const list = income ? MP.CAT_IN : [...MP.CAT_OUT, MP.CAT_NODETAIL], all = list.includes(cat) ? list : [cat, ...list];
-  return `<select data-cat="${esc(id)}" aria-label="${T('קטגוריה')}">${all.map(c => `<option value="${esc(c)}"${c === cat ? ' selected' : ''}>${esc(L(c))}</option>`).join('')}</select>`;
+  return `<select data-cat="${esc(id)}" class="catsel" style="--c:${colOf(cat)}" aria-label="${T('קטגוריה')}">${all.map(c => `<option value="${esc(c)}"${c === cat ? ' selected' : ''}>${esc(L(c))}</option>`).join('')}</select>`;
 }
 function txRow(l, opts = {}) {
   const t = l.t, tags = [];
@@ -368,7 +370,7 @@ function vBudget() {
   const ym = ui.ym, v = MP.budgetView(st, ym), b = st.settings.budgets || {}, g = +st.settings.goal || 0;
   const rows = [...MP.CAT_OUT, MP.CAT_NODETAIL].map(c => [c, v.byCat[c] || 0, +b[c] || 0]).filter(r => r[1] || r[2] || MP.CAT_OUT.includes(r[0])).sort((x, y) => y[1] - x[1] || y[2] - x[2]);
   const mx = Math.max(1, ...rows.map(r => Math.max(r[1], r[2])));
-  const cats = rows.map(([c, x, bb]) => { const s = bb ? (x > bb ? 'over' : x > bb * .85 ? 'warn' : '') : ''; return `<div class="crow${x || bb ? '' : ' dim'}"><span><i class="sw" style="background:${colOf(c)}"></i>${esc(L(c))}</span><div class="mt"><i class="${s}" style="width:${Math.max(0, x) / mx * 100}%"></i>${bb ? `<u style="inset-inline-start:${Math.min(bb / mx * 100, 99.5)}%"></u>` : ''}</div><span class="cv num">${f0(x)}${bb ? `<small class="${s === 'over' ? 'neg' : 'small'}">${s === 'over' ? T('{a} מעל', { a: f0(x - bb) }) : T('{a} נשאר', { a: f0(bb - x) })}</small>` : ''}</span><label><span class="sr">${T('תקציב ל{c}', { c: esc(L(c)) })}</span><input type="number" min="0" step="any" inputmode="decimal" data-bud="${esc(c)}" value="${bb || ''}" placeholder="${T('תקציב')}"></label></div>`; }).join('');
+  const cats = rows.map(([c, x, bb]) => { const s = bb ? (x > bb ? 'over' : x > bb * .85 ? 'warn' : '') : ''; return `<div class="crow${x || bb ? '' : ' dim'}" style="--c:${colOf(c)}"><span><i class="sw" style="background:${colOf(c)}"></i>${esc(L(c))}</span><div class="mt"><i class="${s}" style="width:${Math.max(0, x) / mx * 100}%"></i>${bb ? `<u style="inset-inline-start:${Math.min(bb / mx * 100, 99.5)}%"></u>` : ''}</div><span class="cv num">${f0(x)}${bb ? `<small class="${s === 'over' ? 'neg' : 'small'}">${s === 'over' ? T('{a} מעל', { a: f0(x - bb) }) : T('{a} נשאר', { a: f0(bb - x) })}</small>` : ''}</span><label><span class="sr">${T('תקציב ל{c}', { c: esc(L(c)) })}</span><input type="number" min="0" step="any" inputmode="decimal" data-bud="${esc(c)}" value="${bb || ''}" placeholder="${T('תקציב')}"></label></div>`; }).join('');
   const ms = [...Array(6)].map((_, k) => MP.addM(ym, k - 5)), TT = ms.map(m => [m, MP.budgetView(st, m)]), tm = Math.max(1, ...TT.map(([, t]) => Math.max(t.inc, t.exp)));
   const trend = TT.map(([m, t]) => `<div class="trow"><span>${esc(new Date(+m.slice(0, 4), +m.slice(5) - 1, 1).toLocaleDateString(LOC, { month: 'short', year: '2-digit' }))}</span><div class="tb"><i class="ti" style="width:${t.inc / tm * 100}%"></i><i class="to" style="width:${t.exp / tm * 100}%"></i></div><span class="cv num ${t.net < 0 ? 'neg' : ''}">${t.inc || t.exp ? sgn0(t.net) : '–'}</span></div>`).join('');
   let n = 0, w = 0; for (const [c, x] of Object.entries(v.byCat)) (MP.NEEDS.includes(c) ? n += x : w += x);
