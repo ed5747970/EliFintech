@@ -11,7 +11,20 @@ const r2 = x => Math.round(x * 100) / 100;
 const q = s => /[",]/.test(s) ? '"' + String(s).replace(/"/g, '""') + '"' : String(s);
 const money = x => x.toFixed(2);
 
-function makeHousehold(today) {
+const EN_NAMES = {
+  'שופרסל דיל': 'Shufersal Deal', 'רמי לוי': 'Rami Levy', 'יוחננוף': 'Yochananof', 'סלקום תקשורת': 'Cellcom', 'פז דלק': 'Paz fuel', 'סונול': 'Sonol',
+  'קפה גרג': 'Greg Cafe', 'סופר-פארם': 'Super-Pharm', 'דמי כרטיס': 'Card fee', 'זארה': 'Zara', 'זיכוי זארה': 'Refund Zara', 'יס פלאנט': 'Yes Planet cinema',
+  'רהיטי הבית בע"מ': 'Home Furniture Ltd', 'העברה מיוסי לוי שכ"ד': 'Rent from Yossi Levi', 'הוראת קבע עיריית חולון ארנונה': 'Holon municipality property tax standing order',
+  'הראל ביטוח בריאות הו"ק': 'Harel health insurance standing order', 'משכורת חברת אלפא בע"מ': 'Salary Alpha Ltd', 'הו"ק גן ילדים צהרון': 'Kindergarten after-school standing order',
+  'ישראכרט חיוב כרטיס': 'Isracard card payment', 'העברה לחשבון 12-345-678': 'Transfer to account 12-345-678', 'הו"ק משכנתא - בנק למשכנתאות': 'Mortgage standing order - Mortgage Bank',
+  'משיכת מזומן כספומט': 'ATM cash withdrawal', 'חברת החשמל': 'Israel Electric Corp', 'ריבית חובה': 'Overdraft interest', 'הפקדה לפיקדון': 'Deposit to savings',
+  'דמי ניהול חשבון': 'Account management fee', 'עמלת פעולה בערוץ ישיר': 'Direct channel transaction fee', 'משכורת משרד החינוך': 'Salary Ministry of Education',
+  'פלאפון הוראת קבע': 'Pelephone standing order', 'העברה מחשבון 98-765-432': 'Transfer from account 98-765-432', 'דמי ניהול': 'Account fee',
+  'הו"ק הלוואת רכב': 'Car loan standing order', 'חוג כדורגל': 'Football club class',
+  'עו"ש משפחתי': 'Family current account', 'חשבון משותף שני': 'Second joint account', 'ויזה 1234': 'Visa 1234', 'פיקדון חיסכון': 'Savings deposit', 'דירה בחולון': 'Apartment in Holon', 'משכנתא': 'Mortgage'
+};
+function makeHousehold(today, lang) {
+  const en = lang === 'en', N = s => en ? (EN_NAMES[s] || s) : s;
   const M0 = today.slice(0, 7), M = k => addMonths(M0, k);
   const truth = { exp: {}, inc: {}, plan: null, cardBills: {} };
   const addT = (o, ym, x) => { o[ym] = r2((o[ym] || 0) + x); };
@@ -40,10 +53,10 @@ function makeHousehold(today) {
   for (let k = 1; k <= 12; k++) { const ch = day(addMonths(pd.slice(0, 7), k), 10); if (ch <= nextBill) card.push({ d: pd, desc: 'רהיטי הבית בע"מ', amt: 100, charge: ch, inst: k, orig: 1200, ocur: 'ILS' }); }
   card.sort((a, b) => b.charge.localeCompare(a.charge) || b.d.localeCompare(a.d));
   for (const r of card) addT(truth.cardBills, r.charge, r.amt);
-  const cardCsv = ['פירוט עסקאות - כרטיס ויזה 1234 (לדוגמה)', '',
-    'תאריך עסקה,שם בית העסק,סכום עסקה,מטבע עסקה,סכום חיוב,מטבע חיוב,תאריך חיוב,פירוט נוסף',
-    ...card.map(r => [dmy(r.d), q(r.desc), money(r.inst ? r.orig : (r.orig || Math.abs(r.amt)) * (r.amt < 0 && !r.orig ? -1 : 1)), r.ocur === 'USD' ? '$' : '₪', money(r.amt), '₪', dmy(r.charge), r.inst ? `תשלום ${r.inst} מתוך 12` : (r.amt < 0 ? 'זיכוי' : '')].join(',')),
-    `סה"כ,,,,${money(card.reduce((s, r) => s + r.amt, 0))},,,`].join('\r\n');
+  const cardCsv = [en ? 'Card transactions - Visa 1234 (sample)' : 'פירוט עסקאות - כרטיס ויזה 1234 (לדוגמה)', '',
+    en ? 'Transaction date,Merchant,Original amount,Original currency,Charge amount,Charge currency,Charge date,Additional info' : 'תאריך עסקה,שם בית העסק,סכום עסקה,מטבע עסקה,סכום חיוב,מטבע חיוב,תאריך חיוב,פירוט נוסף',
+    ...card.map(r => [dmy(r.d), q(N(r.desc)), money(r.inst ? r.orig : (r.orig || Math.abs(r.amt)) * (r.amt < 0 && !r.orig ? -1 : 1)), r.ocur === 'USD' ? '$' : '₪', money(r.amt), '₪', dmy(r.charge), r.inst ? (en ? `Payment ${r.inst} of 12` : `תשלום ${r.inst} מתוך 12`) : (r.amt < 0 ? (en ? 'Refund' : 'זיכוי') : '')].join(',')),
+    `${en ? 'Total' : 'סה"כ'},,,,${money(card.reduce((s, r) => s + r.amt, 0))},,,`].join('\r\n');
   /* bank A: main current account, newest first, separate debit/credit columns and a running balance */
   const A = [], B = [];
   for (let k = -3; k <= 0; k++) {
@@ -73,9 +86,9 @@ function makeHousehold(today) {
   const As = keep(A), Bs = keep(B);
   let bal = 3000; const Ab = As.map(r => { bal = r2(bal + r[2]); return [...r, bal]; });
   let balB = 4000; const Bb = Bs.map(r => { balB = r2(balB + r[2]); return [...r, balB]; });
-  const bankA = ['תנועות בחשבון עו"ש (לדוגמה)', 'תאריך,תיאור,אסמכתא,חובה,זכות,יתרה',
-    ...Ab.slice().reverse().map((r, i) => [dmy(r[0]), q(r[1]), 10000 + i, r[2] < 0 ? money(-r[2]) : '', r[2] > 0 ? money(r[2]) : '', money(r[3])].join(','))].join('\r\n');
-  const bankB = ['תאריך,פרטים,סכום,יתרה', ...Bb.map(r => [dmy(r[0]), q(r[1]), money(r[2]), money(r[3])].join(','))].join('\r\n');
+  const bankA = [en ? 'Current account transactions (sample)' : 'תנועות בחשבון עו"ש (לדוגמה)', en ? 'Date,Description,Reference,Debit,Credit,Balance' : 'תאריך,תיאור,אסמכתא,חובה,זכות,יתרה',
+    ...Ab.slice().reverse().map((r, i) => [dmy(r[0]), q(N(r[1])), 10000 + i, r[2] < 0 ? money(-r[2]) : '', r[2] > 0 ? money(r[2]) : '', money(r[3])].join(','))].join('\r\n');
+  const bankB = [en ? 'Date,Description,Amount,Balance' : 'תאריך,פרטים,סכום,יתרה', ...Bb.map(r => [dmy(r[0]), q(N(r[1])), money(r[2]), money(r[3])].join(','))].join('\r\n');
   /* expected budget totals per month (by transaction date; card bills, transfers and savings are not spending) */
   for (const r of card) if (!r.inst) addT(truth.exp, r.d.slice(0, 7), r.amt);
   addT(truth.exp, pd.slice(0, 7), 1200);
@@ -91,12 +104,12 @@ function makeHousehold(today) {
   truth.sumA = r2(As.reduce((s, r) => s + r[2], 0)); truth.sumB = r2(Bs.reduce((s, r) => s + r[2], 0)); truth.sumCard = r2(card.reduce((s, r) => s + r.amt, 0));
   return {
     accounts: [
-      { key: 'A', name: 'עו"ש משפחתי', type: 'bank' },
-      { key: 'B', name: 'חשבון משותף שני', type: 'bank' },
-      { key: 'C', name: 'ויזה 1234', type: 'card', last4: '1234', payFrom: 'A' },
-      { key: 'S', name: 'פיקדון חיסכון', type: 'savings', balance: 25000 },
-      { key: 'H', name: 'דירה בחולון', type: 'property', balance: 2100000 },
-      { key: 'L', name: 'משכנתא', type: 'mortgage', balance: 780000 }
+      { key: 'A', name: N('עו"ש משפחתי'), type: 'bank' },
+      { key: 'B', name: N('חשבון משותף שני'), type: 'bank' },
+      { key: 'C', name: N('ויזה 1234'), type: 'card', last4: '1234', payFrom: 'A' },
+      { key: 'S', name: N('פיקדון חיסכון'), type: 'savings', balance: 25000 },
+      { key: 'H', name: N('דירה בחולון'), type: 'property', balance: 2100000 },
+      { key: 'L', name: N('משכנתא'), type: 'mortgage', balance: 780000 }
     ],
     files: [
       { acc: 'A', name: 'bank-main.csv', csv: bankA },

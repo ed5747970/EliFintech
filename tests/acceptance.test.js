@@ -202,7 +202,7 @@ test('every savings opportunity shows where its number came from; alternatives a
   for (const t of ['fee', 'interest', 'cardfee', 'cancel', 'price_up', 'insurance', 'telecom', 'fx']) assert.ok(types.has(t), 'found ' + t);
   for (const o of ops) {
     assert.ok(o.src.length > 0 && o.src.every(id => st.txns.some(t => t.id === id)), o.title + ' has source rows');
-    assert.ok(o.basis && o.step && ['גבוהה', 'בינונית', 'נמוכה'].includes(o.certainty) && o.annual > 0 && o.cost >= 0);
+    assert.ok(o.basis && o.step && ['high', 'medium', 'low'].includes(o.certainty) && o.annual > 0 && o.cost >= 0);
   }
   const sp = ops.filter(o => /SPOTIFY/.test(o.title));
   assert.equal(sp.length, 2); assert.ok(sp.every(o => o.alternatives === 2));
@@ -245,4 +245,38 @@ test('data from version 1 is carried over', () => {
   const v = MP.budgetView(st, '2026-11');
   assert.equal(v.exp, 120); assert.equal(v.inc, 5000); assert.equal(v.byCat['מזון וסופר'], 120);
   assert.equal(st.settings.budgets['מזון וסופר'], 600);
+});
+
+test('English bank files: same totals, matches and savings tips; English text everywhere', () => {
+  const hh = makeHousehold(TODAY, 'en'), { st, ids } = load(hh);
+  const T = hh.truth;
+  for (const m of months) { const v = MP.budgetView(st, m); near(v.exp, T.exp[m], 'expenses ' + m); near(v.inc, T.inc[m], 'income ' + m); }
+  assert.ok(accTx(st, ids.A).filter(t => /Isracard/.test(t.desc)).every(t => t.kind === 'card_payment' && !t.review));
+  assert.ok(accTx(st, ids.A).filter(t => /Transfer to/.test(t.desc)).every(t => t.kind === 'transfer'));
+  assert.equal(accTx(st, ids.A).find(t => /savings/.test(t.desc)).kind, 'saving');
+  assert.equal(accTx(st, ids.A).find(t => /Rent from/.test(t.desc)).cat, 'שכירות נכנסת');
+  assert.equal(accTx(st, ids.C).find(t => /Refund Zara/.test(t.desc)).cat, 'קניות');
+  assert.equal(st._plans.find(p => /Furniture/.test(p.desc)).total, 1200);
+  MP.lang = 'en';
+  try {
+    const { ops } = MP.opportunities(st, TODAY), types = new Set(ops.map(o => o.type));
+    for (const t of ['fee', 'interest', 'cardfee', 'cancel', 'price_up', 'insurance', 'telecom', 'fx']) assert.ok(types.has(t), 'found ' + t);
+    const heb = /[\u0590-\u05FF]/;
+    for (const o of ops) for (const k of ['title', 'step', 'basis']) assert.ok(!heb.test(o[k]), `${k}: ${o[k]}`);
+    const h = MP.home(st, TODAY);
+    for (const e of h.f90.events) assert.ok(!heb.test(e.label), e.label);
+    st.accounts.find(a => a.id === ids.B).balance = null;
+    for (const r of MP.home(st, TODAY).f30.reasons) assert.ok(!heb.test(r), r);
+  } finally { MP.lang = 'he'; }
+});
+
+test('every translatable text has an English version', () => {
+  const fs = require('fs'), path = require('path'), EN = require('../web/js/i18n.js');
+  const missing = [];
+  for (const f of ['core.js', 'app.js']) {
+    const src = fs.readFileSync(path.join(__dirname, '../web/js', f), 'utf8');
+    for (const m of src.matchAll(/\bT\('((?:[^'\\]|\\.)*)'/g)) { const k = m[1].replace(/\\'/g, "'"); if (EN[k] === undefined) missing.push(f + ': ' + k); }
+  }
+  for (const c of [...MP.CAT_OUT, ...MP.CAT_IN, MP.CAT_NODETAIL, ...Object.values(MP.ACC_TYPES), ...Object.values(MP.FIELDS)]) if (EN[c] === undefined) missing.push('label: ' + c);
+  assert.deepEqual(missing, []);
 });

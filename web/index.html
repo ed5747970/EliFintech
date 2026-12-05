@@ -121,6 +121,7 @@ footer{max-width:1200px;margin:0 auto;padding:0 max(14px,3vw) 40px}
 .acc-row{display:grid;grid-template-columns:minmax(0,2fr) 9em 10em 9em auto;gap:8px;align-items:end;padding:10px 0;border-bottom:1px solid var(--grid)}
 @media(max-width:760px){.acc-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .ltr{direction:ltr;unicode-bidi:isolate}
+[dir=ltr] b.v{text-align:left}[dir=ltr] .bk span:nth-child(2n),[dir=ltr] td.num,[dir=ltr] th.num,[dir=ltr] .crow .cv,[dir=ltr] .trow .cv{text-align:right}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media(max-width:640px){table.stack thead{display:none}table.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--grid)}table.stack td{border:0;padding:2px 0;text-align:start}}
 </style>
@@ -128,24 +129,26 @@ footer{max-width:1200px;margin:0 auto;padding:0 max(14px,3vw) 40px}
 <body>
 <main>
 <header class="head">
-  <div><h1>תוכנית כסף</h1><p class="small" id="stat"></p></div>
-  <nav class="tabs" id="tabs" aria-label="מסכים">
-    <button data-go="home">בית</button>
-    <button data-go="tx">תנועות</button>
-    <button data-go="add">ייבוא והוספה</button>
-    <button data-go="review">לבדיקה <span class="cnt" id="rvc" hidden></span></button>
-    <button data-go="ops">הזדמנויות לחיסכון</button>
-    <button data-go="budget">תקציב</button>
-    <button data-go="accounts">חשבונות</button>
-    <button data-act="settings">הגדרות</button>
+  <div><h1 data-t="תוכנית כסף">תוכנית כסף</h1><p class="small" id="stat"></p></div>
+  <nav class="tabs" id="tabs">
+    <button data-go="home" data-t="בית">בית</button>
+    <button data-go="tx" data-t="תנועות">תנועות</button>
+    <button data-go="add" data-t="ייבוא והוספה">ייבוא והוספה</button>
+    <button data-go="review"><span data-t="לבדיקה">לבדיקה</span> <span class="cnt" id="rvc" hidden></span></button>
+    <button data-go="ops" data-t="הזדמנויות לחיסכון">הזדמנויות לחיסכון</button>
+    <button data-go="budget" data-t="תקציב">תקציב</button>
+    <button data-go="accounts" data-t="חשבונות">חשבונות</button>
+    <button data-act="settings" data-t="הגדרות">הגדרות</button>
+    <button data-act="lang" id="langBtn" lang="en">English</button>
   </nav>
 </header>
-<div class="sbar" id="demo" hidden><span>אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.</span><button data-act="clear-demo">מחק אותם והתחל עם הנתונים שלי</button></div>
+<div class="sbar" id="demo" hidden><span data-t="אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.">אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.</span><button data-act="clear-demo" data-t="מחק אותם והתחל עם הנתונים שלי">מחק אותם והתחל עם הנתונים שלי</button></div>
 <div id="view"></div>
 </main>
-<footer><p class="small" id="foot"></p><p class="small">Money Plan גרסה 2.0</p></footer>
+<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.1</p></footer>
 <div class="ov" id="ov" hidden><div class="md" role="dialog" aria-modal="true" id="md"></div></div>
 <div class="toast" id="toast" hidden><span id="tt"></span><button id="tb" type="button"></button></div>
+<script src="js/i18n.js"></script>
 <script src="js/core.js"></script>
 <script src="js/sample.js"></script>
 <script src="js/app.js"></script>

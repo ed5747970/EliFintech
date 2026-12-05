@@ -26,6 +26,11 @@ let idc = 0;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + (idc++).toString(36);
 function hash(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, '0'); }
 const fileHash = text => hash(text) + hash(text.length + '|' + text.slice(-2000));
+/* translation: Hebrew text is the key; English comes from MP_EN (web/js/i18n.js) */
+MP.lang = 'he';
+const EN = (typeof root !== 'undefined' && root && root.MP_EN) || (typeof require === 'function' ? (() => { try { return require('./i18n.js'); } catch (e) { return {}; } })() : {});
+const T = (s, p) => { let r = MP.lang === 'en' && EN[s] !== undefined ? EN[s] : s; if (p) r = r.replace(/\{(\w+)\}/g, (m, k) => p[k] !== undefined ? p[k] : m); return r; };
+MP.T = T; MP.EN = EN;
 Object.assign(MP, { pad, addDays, diffDays, addMonths, addM, ymOf, monthEnd, round2, newId, hash, fileHash });
 
 /* ---------- text: decoding, CSV, numbers, dates ---------- */
@@ -69,7 +74,7 @@ MP.pdate = function (s, fmt) {
   return null;
 };
 MP.normDesc = s => String(s || '').toLowerCase().replace(/["'״׳`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
-MP.seriesKey = s => { const n = MP.normDesc(s), k = n.replace(/\d+/g, ' ').replace(/\b(תשלום|מתוך|זיכוי|החזר)\b/g, ' ').replace(/\s+/g, ' ').trim(); return k || n; };
+MP.seriesKey = s => { const n = MP.normDesc(s), k = n.replace(/\d+/g, ' ').replace(/(^|\s)(תשלום|מתוך|זיכוי|החזר|refund|payment|of)(?=\s|$)/gi, ' ').replace(/\s+/g, ' ').trim(); return k || n; };
 MP.normCur = function (s) {
   s = String(s || '').trim(); if (!s) return '';
   if (/₪|ש"?ח|ש״ח|שקל|\bils\b|\bnis\b/i.test(s)) return 'ILS';
@@ -91,39 +96,40 @@ const CAT_IN = ['משכורת', 'שכירות נכנסת', 'קצבאות והח�
 const CAT_NODETAIL = 'חיוב אשראי ללא פירוט';
 const NEEDS = ['דיור', 'משכנתא והלוואות', 'מזון וסופר', 'תחבורה ורכב', 'חשבונות ותקשורת', 'ביטוחים', 'בריאות', 'חינוך וילדים', 'עמלות וריבית', 'מיסים ואגרות'];
 const RE = {
-  fee: /עמלה|עמלת|עמ'|דמי ניהול|דמי כרטיס|דמי חבר|\bfees?\b|ריבית חובה|ריבית על|ריבית משיכת|ריבית בגין/i,
+  fee: /עמלה|עמלת|עמ'|דמי ניהול|דמי כרטיס|דמי חבר|\bfees?\b|ריבית חובה|ריבית על|ריבית משיכת|ריבית בגין|overdraft interest|interest charge|debit interest/i,
   cardFee: /דמי כרטיס|דמי חבר|card fee|annual fee/i,
-  interest: /ריבית/,
+  interest: /ריבית|interest/i,
   fxFee: /עמלת המרה|עמלת מט"?ח|עמלת חו"?ל|foreign (transaction|exchange) fee/i,
-  cardPay: /ישראכרט|isracard|כאל|\bcal\b|מקס איט|max it|\bmax\b|מקס|לאומי קארד|אמריקן אקספרס|american express|\bamex\b|דיינרס|diners|כרטיסי אשראי|כרטיס אשראי|חיוב כרטיס|ויזה|visa|מסטרקארד|mastercard/i,
+  cardPay: /ישראכרט|isracard|כאל|\bcal\b|מקס איט|max it|\bmax\b|מקס|לאומי קארד|אמריקן אקספרס|american express|\bamex\b|card payment|דיינרס|diners|כרטיסי אשראי|כרטיס אשראי|חיוב כרטיס|ויזה|visa|מסטרקארד|mastercard/i,
   transfer: /העברה|העב'|העברת|\btransfer\b|מחשבון|לחשבון/i,
-  saving: /פיקדון|פקדון|חיסכון|חסכון|קופת גמל|קרן השתלמות|\bdeposit to savings\b/i,
-  standing: /הוראת קבע|הוראה קבע|הו"ק|הו״ק|הרשאה לחיוב|\bה\.ק\b|standing order|direct debit/i,
+  saving: /פיקדון|פקדון|חיסכון|חסכון|קופת גמל|קרן השתלמות|\bto savings\b|savings deposit|fixed deposit/i,
+  standing: /הוראת קבע|standing order|הוראה קבע|הו"ק|הו״ק|הרשאה לחיוב|\bה\.ק\b|standing order|direct debit/i,
   refund: /זיכוי|החזר|\brefund\b|ביטול עסקה/i,
   sub: /netflix|spotify|disney|apple\.com|itunes|google (one|storage|play)|youtube|icloud|chatgpt|openai|anthropic|amazon prime|prime video|dropbox|adobe|microsoft 365|patreon|מנוי|yes ?plus|סלקום tv|partner tv|next tv/i
 };
 const KW = [
   ['עמלות וריבית', RE.fee],
   ['משכנתא והלוואות', /משכנתא|משכנתה|mortgage|הלוואה|הלוואת|הלואה|\bloan\b|החזר הלוואה/i],
-  ['מיסים ואגרות', /ביטוח לאומי|מס הכנסה|רשות המסים|מע"?מ|אגרה|אגרת|קנס|דו"?ח חניה|רשות האכיפה/i],
+  ['מיסים ואגרות', /national insurance|income tax|ביטוח לאומי|מס הכנסה|רשות המסים|מע"?מ|אגרה|אגרת|קנס|דו"?ח חניה|רשות האכיפה/i],
   ['ביטוחים', /ביטוח|insurance|הראל|מגדל|כלל ביטוח|הפניקס|מנורה|איילון|הכשרה|ביטוח ישיר|aig|שומרה/i],
-  ['דיור', /שכירות|שכ"?ד|שכר דירה|ארנונה|ועד בית|עירייה|עיריית|מועצה מקומית|\brent\b|landlord/i],
-  ['חשבונות ותקשורת', /חברת החשמל|חשמל|תאגיד מים|מי |מים|סופרגז|אמישראגז|פזגז|גז|בזק|סלקום|פרטנר|פלאפון|הוט|\bhot\b|yes\b|גולן טלקום|012|019|רמי לוי תקשורת|אינטרנט|electric|internet|mobile/i],
+  ['דיור', /שכירות|שכ"?ד|שכר דירה|ארנונה|ועד בית|עירייה|עיריית|מועצה מקומית|\brent\b|landlord|municipality|arnona|property tax/i],
+  ['פנאי ונופש', /yes planet|יס פלאנט/i],
+  ['חשבונות ותקשורת', /חברת החשמל|חשמל|תאגיד מים|מי |מים|סופרגז|אמישראגז|פזגז|גז|בזק|סלקום|פרטנר|פלאפון|הוט|\bhot\b|yes\b|גולן טלקום|012|019|רמי לוי תקשורת|אינטרנט|electric|internet|mobile|cellcom|partner|pelephone|bezeq|\bhot\b|golan|water/i],
   ['מנויים', RE.sub],
-  ['מזון וסופר', /סופר|שופרסל|רמי לוי|יוחננוף|ויקטורי|מגה|אושר עד|טיב טעם|יינות ביתן|חצי חינם|קרפור|carrefour|am:?pm|מכולת|ירקות|פירות|מאפ|קצביה|supermarket|grocer/i],
+  ['מזון וסופר', /סופר|שופרסל|רמי לוי|יוחננוף|ויקטורי|מגה|אושר עד|טיב טעם|יינות ביתן|חצי חינם|קרפור|carrefour|am:?pm|מכולת|ירקות|פירות|מאפ|קצביה|supermarket|grocer|shufersal|rami levy|yochananof|victory|osher ad|tiv taam/i],
   ['אוכל בחוץ', /מסעדה|מסעדת|קפה|cafe|café|coffee|wolt|וולט|תן ביס|10bis|ארומה|מקדונלד|mcdonald|פיצה|pizza|בורגר|burger|גרג|לנדוור|שווארמה|פלאפל|סושי/i],
-  ['תחבורה ורכב', /דלק|\bפז\b|סונול|דור אלון|delek|ten |yellow|רב.?קו|רכבת|אגד|דן |מוניות|גט |gett|uber|חניה|חניון|פנגו|סלופארק|cello|טסט|מוסך|כביש 6|צמיגים|fuel|parking/i],
-  ['בריאות', /מכבי|כללית|מאוחדת|לאומית|סופר.?פארם|super.?pharm|בית מרקחת|pharm|רופא|שיניים|אופטיק|הולמס|holmes|ג'ים|gym|fitness|קופת חולים/i],
-  ['חינוך וילדים', /גן |גני|צהרון|בית ספר|בי"ס|חוג|אוניברסיט|מכללה|שכר לימוד|קייטנה|מטפלת|בייביסיטר|school/i],
-  ['פנאי ונופש', /סינמה|cinema|יס פלאנט|הופעה|כרטיסים|eventim|לאן|steam|playstation|xbox|נופש|מלון|hotel|booking|airbnb|אל על|elal|ryanair|wizz|תיאטרון|מוזיאון/i],
-  ['קניות', /amazon|אמזון|aliexpress|עלי אקספרס|shein|temu|ikea|איקאה|זארה|zara|h&m|קסטרו|castro|fox|ksp|באג|אייבורי|טרמינל x|next|רהיט|הום סנטר|ace|מחסני חשמל|שקם אלקטריק|ebay|נעליים/i],
+  ['תחבורה ורכב', /דלק|\bפז\b|סונול|דור אלון|delek|ten |yellow|רב.?קו|רכבת|אגד|דן |מוניות|גט |gett|uber|חניה|חניון|פנגו|סלופארק|cello|טסט|מוסך|כביש 6|צמיגים|fuel|parking|\bpaz\b|sonol|dor alon|garage/i],
+  ['בריאות', /מכבי|כללית|מאוחדת|לאומית|סופר.?פארם|super.?pharm|בית מרקחת|pharm|רופא|שיניים|אופטיק|הולמס|holmes|ג'ים|gym|fitness|קופת חולים|maccabi|clalit|meuhedet|pharmacy/i],
+  ['חינוך וילדים', /גן |גני|צהרון|בית ספר|בי"ס|חוג|אוניברסיט|מכללה|שכר לימוד|קייטנה|מטפלת|בייביסיטר|school|kindergarten|after-school|class\b|club\b|tuition|university/i],
+  ['פנאי ונופש', /סינמה|cinema|יס פלאנט|yes planet|הופעה|כרטיסים|eventim|לאן|steam|playstation|xbox|נופש|מלון|hotel|booking|airbnb|אל על|elal|ryanair|wizz|תיאטרון|מוזיאון/i],
+  ['קניות', /amazon|אמזון|aliexpress|עלי אקספרס|shein|temu|ikea|איקאה|זארה|zara|h&m|קסטרו|castro|fox|ksp|באג|אייבורי|טרמינל x|next|רהיט|הום סנטר|ace|מחסני חשמל|שקם אלקטריק|ebay|נעליים|furniture/i],
   ['תרומות', /תרומה|תרומות|עמותה|donation/i],
   ['משיכות מזומן', /משיכת מזומן|משיכה מכספומט|כספומט|\batm\b|מזומן/i]
 ];
 const KW_IN = [
   ['משכורת', /משכורת|שכר עבודה|salary|payroll|wage/i],
   ['שכירות נכנסת', /שכ"?ד|שכר דירה|שכירות|\brent\b/i],
-  ['קצבאות והחזרים', /ביטוח לאומי|קצבה|קצבת|מענק|החזר מס|מס הכנסה|רשות המסים|דמי לידה|אבטלה/i]
+  ['קצבאות והחזרים', /national insurance|allowance|tax refund|ביטוח לאומי|קצבה|קצבת|מענק|החזר מס|מס הכנסה|רשות המסים|דמי לידה|אבטלה/i]
 ];
 MP.CAT_OUT = CAT_OUT; MP.CAT_IN = CAT_IN; MP.CAT_NODETAIL = CAT_NODETAIL; MP.NEEDS = NEEDS; MP.RE = RE;
 MP.guessCat = function (desc, amount, rules) {
@@ -165,7 +171,7 @@ const HDR = [
 ];
 MP.analyze = function (text) {
   const rows = MP.parseCSV(text);
-  if (rows.length < 2) return { error: 'לא נמצאו שורות בקובץ. ודא שזה קובץ CSV של תנועות.' };
+  if (rows.length < 2) return { error: T('לא נמצאו שורות בקובץ. ודא שזה קובץ CSV של תנועות.') };
   let h = -1, best = 0;
   for (let i = 0; i < Math.min(rows.length, 25); i++) {
     const c = rows[i].filter(x => x.length < 40 && HDR.some(([, re]) => re.test(x))).length;
@@ -178,7 +184,7 @@ MP.analyze = function (text) {
     h = rows.findIndex(r => r.length === n);
   }
   const head = rows[h], n = Math.max(...rows.slice(h).map(r => r.length));
-  const names = [...Array(n)].map((_, i) => hasHdr && head[i] ? head[i] : 'עמודה ' + (i + 1));
+  const names = [...Array(n)].map((_, i) => hasHdr && head[i] ? head[i] : T('עמודה {n}', { n: i + 1 }));
   const body = (hasHdr ? rows.slice(h + 1) : rows.slice(h)).map(r => ({ cells: r, line: r.line }));
   const map = { date: -1, chargeDate: -1, desc: -1, details: -1, amount: -1, debit: -1, credit: -1, origAmount: -1, origCur: -1, chargeCur: -1, balance: -1 };
   if (hasHdr) {
@@ -211,7 +217,7 @@ MP.buildRows = function (an, map) {
     const rawDate = get(map.date), d = MP.pdate(rawDate, map.dfmt);
     if (!d) {
       if (/סה"?כ|סה״כ|total|סך הכל|יתרה (לסוף|בסוף)|יתרת פתיחה/i.test(all) || cells.filter(Boolean).length <= 1) { skipped++; continue; }
-      errors.push({ line, msg: `תאריך לא תקין בעמודה "${an.names[map.date] || '—'}": "${rawDate || 'ריק'}"` }); continue;
+      errors.push({ line, msg: T('תאריך לא תקין בעמודה "{col}": "{v}"', { col: an.names[map.date] || '—', v: rawDate || T('ריק') }) }); continue;
     }
     let a = NaN, rawAmt = '';
     if (map.mode === 'two') {
@@ -222,7 +228,7 @@ MP.buildRows = function (an, map) {
       rawAmt = get(map.amount); a = MP.num(rawAmt);
       if (map.sign === 'plusout') a = -a; else if (map.sign === 'allout') a = -Math.abs(a); else if (map.sign === 'allin') a = Math.abs(a);
     }
-    if (isNaN(a)) { errors.push({ line, msg: `סכום חסר או לא תקין: "${rawAmt || 'ריק'}"` }); continue; }
+    if (isNaN(a)) { errors.push({ line, msg: T('סכום חסר או לא תקין: "{v}"', { v: rawAmt || T('ריק') }) }); continue; }
     if (a === 0) { skipped++; continue; }
     const cd = map.chargeDate >= 0 ? MP.pdate(get(map.chargeDate), map.dfmt) : null;
     const oa = map.origAmount >= 0 ? Math.abs(MP.num(get(map.origAmount))) : NaN;
@@ -311,16 +317,16 @@ MP.resolve = function (st, id, type, val) {
 
 /* ---------- reconcile: derive kinds, links, plans, series, reviews (idempotent) ---------- */
 MP.reconcile = function (st) {
-  const A = Object.fromEntries(st.accounts.map(a => [a.id, a])), T = st.txns;
+  const A = Object.fromEntries(st.accounts.map(a => [a.id, a])), TX = st.txns;
   const typ = t => (A[t.acc] || {}).type;
-  for (const t of T) {
+  for (const t of TX) {
     t.kind = 'normal'; delete t.link; delete t.review; delete t.series; delete t.plan; delete t.paidBy;
     if (!t.catUser) t.cat = MP.guessCat(t.desc + ' ' + (t.details || ''), t.amount, st.rules);
   }
   const R = t => t.resolved || {};
   /* 1. installments -> plans */
   const plans = {};
-  for (const t of T) if (t.inst && t.amount < 0) {
+  for (const t of TX) if (t.inst && t.amount < 0) {
     const key = t.acc + '|' + MP.seriesKey(t.desc) + '|' + t.date + '|' + t.inst.n;
     const p = plans[key] || (plans[key] = { id: 'p' + hash(key), acc: t.acc, desc: t.desc, date: t.date, n: t.inst.n, monthly: -t.amount, total: null, cur: t.cur, rows: {}, cat: t.cat });
     p.rows[t.inst.k] = t; t.kind = 'installment'; t.plan = p.id; if (t.instTotal) p.total = t.instTotal; if (t.catUser) p.cat = t.cat;
@@ -340,17 +346,17 @@ MP.reconcile = function (st) {
   }
   st._plans = out;
   /* 2. refunds */
-  for (const t of T) if (t.kind === 'normal' && t.amount > 0 && (typ(t) === 'card' || RE.refund.test(t.desc + ' ' + (t.details || '')))) {
+  for (const t of TX) if (t.kind === 'normal' && t.amount > 0 && (typ(t) === 'card' || RE.refund.test(t.desc + ' ' + (t.details || '')))) {
     t.kind = 'refund';
     if (!t.catUser) {
-      const k = MP.seriesKey(t.desc), orig = T.find(x => x.amount < 0 && x.acc === t.acc && MP.seriesKey(x.desc) === k) || T.find(x => x.amount < 0 && MP.seriesKey(x.desc) === k);
+      const k = MP.seriesKey(t.desc), orig = TX.find(x => x.amount < 0 && x.acc === t.acc && MP.seriesKey(x.desc) === k) || TX.find(x => x.amount < 0 && MP.seriesKey(x.desc) === k);
       t.cat = orig ? orig.cat : MP.guessCat(t.desc, -1, st.rules);
     }
   }
   /* 3. card bills paid from the bank, matched to the card's detail */
   const cards = st.accounts.filter(a => a.type === 'card');
-  const cardRows = {}; for (const c of cards) cardRows[c.id] = T.filter(t => t.acc === c.id && t.chargeDate);
-  for (const t of T) {
+  const cardRows = {}; for (const c of cards) cardRows[c.id] = TX.filter(t => t.acc === c.id && t.chargeDate);
+  for (const t of TX) {
     if (t.kind !== 'normal' || t.amount >= 0 || typ(t) !== 'bank') continue;
     const named = cards.filter(c => (c.last4 && t.desc.includes(c.last4)) || (c.name && MP.normDesc(t.desc).includes(MP.normDesc(c.name).split(' ')[0])));
     if (!RE.cardPay.test(t.desc) && !named.length && R(t).kind !== 'card_payment') continue;
@@ -372,7 +378,7 @@ MP.reconcile = function (st) {
     }
   }
   /* 4. transfers between own accounts, and money moved to savings */
-  const pool = T.filter(t => t.kind === 'normal' && typ(t) !== 'card' && R(t).transfer !== 'no');
+  const pool = TX.filter(t => t.kind === 'normal' && typ(t) !== 'card' && R(t).transfer !== 'no');
   const ins = {}; for (const t of pool) if (t.amount > 0) (ins[t.amount.toFixed(2) + t.cur] = ins[t.amount.toFixed(2) + t.cur] || []).push(t);
   for (const t of pool.filter(x => x.amount < 0).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))) {
     const c = (ins[(-t.amount).toFixed(2) + t.cur] || []).filter(x => x.kind === 'normal' && x.acc !== t.acc && Math.abs(diffDays(x.date, t.date)) <= 3)
@@ -382,10 +388,10 @@ MP.reconcile = function (st) {
     const sure = RE.transfer.test(t.desc) || RE.transfer.test(c.desc) || t.date === c.date;
     if (!sure && R(t).transfer !== 'yes') t.review = { type: 'transfer_maybe', other: c.id };
   }
-  for (const t of T) if (t.kind === 'normal' && t.amount < 0 && typ(t) !== 'card' && RE.saving.test(t.desc)) t.kind = 'saving';
+  for (const t of TX) if (t.kind === 'normal' && t.amount < 0 && typ(t) !== 'card' && RE.saving.test(t.desc)) t.kind = 'saving';
   /* 5. possible duplicates (uncertain -> manual review) */
   const buckets = {};
-  for (const t of T) if (t.kind === 'normal' || t.kind === 'refund') (buckets[t.acc + '|' + t.amount.toFixed(2) + t.cur] = buckets[t.acc + '|' + t.amount.toFixed(2) + t.cur] || []).push(t);
+  for (const t of TX) if (t.kind === 'normal' || t.kind === 'refund') (buckets[t.acc + '|' + t.amount.toFixed(2) + t.cur] = buckets[t.acc + '|' + t.amount.toFixed(2) + t.cur] || []).push(t);
   for (const b of Object.values(buckets)) {
     if (b.length < 2) continue; b.sort((x, y) => x.date.localeCompare(y.date));
     for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length && diffDays(b[i].date, b[j].date) <= 3; j++) {
@@ -399,7 +405,7 @@ MP.reconcile = function (st) {
   }
   /* 6. recurring series (standing orders, subscriptions, salary...) */
   const groups = {};
-  for (const t of T) if (['normal', 'saving', 'card_nodetail'].includes(t.kind)) { const k = t.acc + '|' + (t.amount > 0 ? '+' : '-') + '|' + MP.seriesKey(t.desc); (groups[k] = groups[k] || []).push(t); }
+  for (const t of TX) if (['normal', 'saving', 'card_nodetail'].includes(t.kind)) { const k = t.acc + '|' + (t.amount > 0 ? '+' : '-') + '|' + MP.seriesKey(t.desc); (groups[k] = groups[k] || []).push(t); }
   const series = [];
   for (const [key, g] of Object.entries(groups)) {
     g.sort((a, b) => a.date.localeCompare(b.date));
@@ -455,24 +461,24 @@ MP.forecast = function (st, today, days) {
   const liquid = st.accounts.filter(a => LIQUID.includes(a.type));
   for (const a of liquid) {
     const b = MP.balanceAt(st, a, today);
-    if (b === null) reasons.push(`אין יתרה ל"${a.name}"`); else { start += toMain(st, b, a.cur); known++; }
+    if (b === null) reasons.push(T('אין יתרה ל"{name}"', { name: a.name })); else { start += toMain(st, b, a.cur); known++; }
     const ld = lastDataDate(st, a);
-    if (ld && diffDays(ld, today) > 35) reasons.push(`הנתונים של "${a.name}" ישנים (עד ${ld})`);
+    if (ld && diffDays(ld, today) > 35) reasons.push(T('הנתונים של "{name}" ישנים (עד {d})', { name: a.name, d: ld }));
   }
-  if (!liquid.length) reasons.push('לא הוגדר חשבון עו"ש');
+  if (!liquid.length) reasons.push(T('לא הוגדר חשבון עו"ש'));
   /* a. card charges already made but not yet billed */
   const bills = {};
   for (const t of st.txns) {
     const a = A[t.acc]; if (!a || a.type !== 'card' || !t.chargeDate || t.paidBy) continue;
     if (t.chargeDate <= today || t.chargeDate > end) continue;
-    const k = t.acc + '|' + t.chargeDate, b = bills[k] || (bills[k] = { date: t.chargeDate, amount: 0, type: 'card_known', label: `חיוב "${a.name}" (עסקאות שנקלטו)`, ids: [] });
+    const k = t.acc + '|' + t.chargeDate, b = bills[k] || (bills[k] = { date: t.chargeDate, amount: 0, type: 'card_known', label: T('חיוב "{name}" (עסקאות שנקלטו)', { name: a.name }), acc: a.id, ids: [] });
     b.amount += toMain(st, t.amount, t.cur); b.ids.push(t.id);
   }
   for (const b of Object.values(bills)) { b.amount = round2(b.amount); events.push(b); }
   /* b. installments still to come and not yet in any file */
   for (const p of st._plans || []) for (let k = 1; k <= p.n; k++) {
     if (p.rows[k]) continue; const d = p.chargeOf(k);
-    if (d > today && d <= end) events.push({ date: d, amount: -round2(toMain(st, p.monthly, p.cur)), type: 'installment', label: `${p.desc}: תשלום ${k} מתוך ${p.n}`, plan: p.id, k });
+    if (d > today && d <= end) events.push({ date: d, amount: -round2(toMain(st, p.monthly, p.cur)), type: 'installment', label: T('{desc}: תשלום {k} מתוך {n}', { desc: p.desc, k, n: p.n }), desc: p.desc, plan: p.id, k });
   }
   /* c. recurring items, next occurrences after the last one seen */
   for (const s of st._series || []) {
@@ -482,7 +488,7 @@ MP.forecast = function (st, today, days) {
     for (let i = 1; i < 6; i++) {
       const p = addMonths(s.last.date, i, dom), d = a.type === 'card' ? chargeFor(p, bd) : p;
       if (d <= today) continue; if (d > end) break;
-      events.push({ date: d, amount: round2(s.sign * toMain(st, s.last.amount, s.last.cur)), type: 'recurring', label: s.desc + (a.type === 'card' ? ` (ב"${a.name}")` : ''), series: s.key, ids: s.ids });
+      events.push({ date: d, amount: round2(s.sign * toMain(st, s.last.amount, s.last.cur)), type: 'recurring', label: s.desc + (a.type === 'card' ? T(' (ב"{name}")', { name: a.name }) : ''), series: s.key, ids: s.ids });
     }
   }
   /* d. everyday spending estimate from the last 3 complete months */
@@ -497,7 +503,7 @@ MP.forecast = function (st, today, days) {
     vm.push({ m, x: round2(x) });
   }
   const variable = vm.length ? { avg: round2(sum(vm, o => o.x) / vm.length), months: vm } : null;
-  if (!variable) reasons.push('אין עדיין חודש מלא של נתונים להערכת הוצאות שוטפות');
+  if (!variable) reasons.push(T('אין עדיין חודש מלא של נתונים להערכת הוצאות שוטפות'));
   const daily = variable ? variable.avg / 30.44 : 0;
   events.sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label));
   let bal = start, min = start, minDate = today; const byDate = {};
@@ -516,12 +522,12 @@ MP.netWorth = function (st, today) {
       const open = st.txns.filter(t => t.acc === a.id && t.chargeDate && t.chargeDate > today && !t.paidBy);
       let owe = -sum(open, t => toMain(st, t.amount, t.cur));
       for (const p of plans.filter(p => p.acc === a.id)) for (let k = 1; k <= p.n; k++) if (!p.rows[k] && p.chargeOf(k) > today) owe += toMain(st, p.monthly, p.cur);
-      owe = round2(owe); total -= owe; items.push({ acc: a, value: -owe, note: 'חיובים שטרם ירדו מהבנק, כולל תשלומים עתידיים' });
-      const ld = lastDataDate(st, a); if (!ld || diffDays(ld, today) > 45) reasons.push(`הפירוט של "${a.name}" לא עדכני`);
+      owe = round2(owe); total -= owe; items.push({ acc: a, value: -owe, note: T('חיובים שטרם ירדו מהבנק, כולל תשלומים עתידיים') });
+      const ld = lastDataDate(st, a); if (!ld || diffDays(ld, today) > 45) reasons.push(T('הפירוט של "{name}" לא עדכני', { name: a.name }));
       continue;
     }
     const b = LIQUID.includes(a.type) ? MP.balanceAt(st, a, today) : (a.balance ?? null);
-    if (b === null) { reasons.push(`אין יתרה ל"${a.name}"`); items.push({ acc: a, value: null }); continue; }
+    if (b === null) { reasons.push(T('אין יתרה ל"{name}"', { name: a.name })); items.push({ acc: a, value: null }); continue; }
     const v = round2(toMain(st, DEBT.includes(a.type) ? -Math.abs(b) : b, a.cur)); total += v; items.push({ acc: a, value: v, asOf: a.balAsOf });
   }
   const has = items.some(i => i.value !== null);
@@ -532,8 +538,8 @@ MP.home = function (st, today) {
   const ym = ymOf(today), A = Object.fromEntries(st.accounts.map(a => [a.id, a]));
   const f30 = MP.forecast(st, today, 30), f90 = MP.forecast(st, today, 90);
   const common = [];
-  const rv = MP.reviews(st).length; if (rv) common.push(`${rv} תנועות ממתינות לבדיקה ידנית`);
-  const fx = MP.missingFx(st); if (fx.length) common.push(`חסר שער המרה ל-${fx.join(', ')}`);
+  const rv = MP.reviews(st).length; if (rv) common.push(T('{n} תנועות ממתינות לבדיקה ידנית', { n: rv }));
+  const fx = MP.missingFx(st); if (fx.length) common.push(T('חסר שער המרה ל-{c}', { c: fx.join(', ') }));
   /* this month's cash flow in the liquid accounts */
   let inn = 0, out = 0; const ids = [];
   for (const t of st.txns) {
@@ -561,42 +567,42 @@ MP.home = function (st, today) {
 /* ---------- savings opportunities ---------- */
 MP.opportunities = function (st, today) {
   const A = Object.fromEntries(st.accounts.map(a => [a.id, a]));
-  const from = addDays(today, -365), T = st.txns.filter(t => t.date >= from && t.date <= today);
-  const span = acc => { const d = T.filter(t => t.acc === acc).map(t => t.date).sort(); return d.length ? Math.max(1, Math.round(diffDays(d[0], d[d.length - 1] > today ? today : d[d.length - 1]) / 30.44) || 1) : 1; };
+  const from = addDays(today, -365), TX = st.txns.filter(t => t.date >= from && t.date <= today);
+  const span = acc => { const d = TX.filter(t => t.acc === acc).map(t => t.date).sort(); return d.length ? Math.max(1, Math.round(diffDays(d[0], d[d.length - 1] > today ? today : d[d.length - 1]) / 30.44) || 1) : 1; };
   const ops = []; const M = t => -toMain(st, t.amount, t.cur);
   /* fees and interest, grouped by account and kind of fee */
   const fees = {};
-  for (const t of T) if (t.amount < 0 && t.kind === 'normal' && RE.fee.test(t.desc + ' ' + (t.details || ''))) {
+  for (const t of TX) if (t.amount < 0 && t.kind === 'normal' && RE.fee.test(t.desc + ' ' + (t.details || ''))) {
     const kind = RE.interest.test(t.desc) ? 'interest' : RE.cardFee.test(t.desc) ? 'cardfee' : RE.fxFee.test(t.desc) ? 'fxfee' : 'fee';
     const k = kind + '|' + t.acc + '|' + MP.seriesKey(t.desc); (fees[k] = fees[k] || { kind, acc: t.acc, desc: t.desc, rows: [] }).rows.push(t);
   }
   for (const [k, g] of Object.entries(fees)) {
     const total = round2(sum(g.rows, M)), months = span(g.acc), monthly = round2(total / months), a = A[g.acc] || {};
-    const base = { id: k, target: k, src: g.rows.map(t => t.id), basis: `${g.rows.length} חיובים של "${g.desc}" ב"${a.name}" בסך ${total.toFixed(2)} ₪ ב-${months} חודשים`, monthly, annual: round2(monthly * 12), cost: 0 };
-    if (g.kind === 'interest') ops.push({ ...base, type: 'interest', title: `ריבית על מינוס ב"${a.name}"`, step: 'כסה את המינוס מהסכום הפנוי להקצאה, או בקש מהבנק מסגרת בריבית נמוכה יותר או הלוואה זולה לכיסוי.', certainty: 'גבוהה' });
-    else if (g.kind === 'cardfee') ops.push({ ...base, type: 'cardfee', title: `דמי כרטיס ב"${a.name}"`, step: 'בקש מחברת האשראי לבטל את דמי הכרטיס. אם מסרבים, שקול כרטיס ללא דמי כרטיס.', certainty: 'בינונית' });
-    else if (g.kind === 'fxfee') ops.push({ ...base, type: 'fxfee', title: `עמלות המרה ב"${a.name}"`, step: 'בעסקאות במט"ח השתמש בכרטיס או בארנק דיגיטלי ללא עמלת המרה.', certainty: 'בינונית' });
-    else ops.push({ ...base, type: 'fee', title: `עמלות בנק: ${g.desc}`, step: 'בקש מהבנק פטור מהעמלה או מעבר למסלול עמלות בסיסי, ובדוק אם פעולה בערוץ דיגיטלי זולה יותר.', certainty: 'בינונית' });
+    const base = { id: k, target: k, src: g.rows.map(t => t.id), basis: T('{n} חיובים של "{desc}" ב"{acc}" בסך {total} ₪ ב-{m} חודשים', { n: g.rows.length, desc: g.desc, acc: a.name, total: total.toFixed(2), m: months }), monthly, annual: round2(monthly * 12), cost: 0 };
+    if (g.kind === 'interest') ops.push({ ...base, type: 'interest', title: T('ריבית על מינוס ב"{acc}"', { acc: a.name }), step: T('כסה את המינוס מהסכום הפנוי להקצאה, או בקש מהבנק מסגרת בריבית נמוכה יותר או הלוואה זולה לכיסוי.'), certainty: 'high' });
+    else if (g.kind === 'cardfee') ops.push({ ...base, type: 'cardfee', title: T('דמי כרטיס ב"{acc}"', { acc: a.name }), step: T('בקש מחברת האשראי לבטל את דמי הכרטיס. אם מסרבים, שקול כרטיס ללא דמי כרטיס.'), certainty: 'medium' });
+    else if (g.kind === 'fxfee') ops.push({ ...base, type: 'fxfee', title: T('עמלות המרה ב"{acc}"', { acc: a.name }), step: T('בעסקאות במט"ח השתמש בכרטיס או בארנק דיגיטלי ללא עמלת המרה.'), certainty: 'medium' });
+    else ops.push({ ...base, type: 'fee', title: T('עמלות בנק: {desc}', { desc: g.desc }), step: T('בקש מהבנק פטור מהעמלה או מעבר למסלול עמלות בסיסי, ובדוק אם פעולה בערוץ דיגיטלי זולה יותר.'), certainty: 'medium' });
   }
   /* purchases in foreign currency: estimated conversion fee */
-  const fxRows = T.filter(t => t.origCur && t.origCur !== t.cur && t.amount < 0);
+  const fxRows = TX.filter(t => t.origCur && t.origCur !== t.cur && t.amount < 0);
   if (fxRows.length && !Object.values(fees).some(g => g.kind === 'fxfee')) {
     const total = round2(sum(fxRows, M)), months = Math.max(...fxRows.map(t => span(t.acc))), monthly = round2(total * 0.025 / months);
-    ops.push({ id: 'fx|est', target: 'fx|est', type: 'fx', title: 'עמלת המרה סמויה בעסקאות במט"ח', src: fxRows.map(t => t.id), basis: `${fxRows.length} עסקאות במט"ח בסך ${total.toFixed(2)} ₪. הערכה: עמלת המרה של כ-2.5% כלולה בשער החיוב`, monthly, annual: round2(monthly * 12), cost: 0, step: 'השתמש בכרטיס או בארנק דיגיטלי ללא עמלת המרה בקניות בחו"ל ובאתרים זרים.', certainty: 'נמוכה' });
+    ops.push({ id: 'fx|est', target: 'fx|est', type: 'fx', title: T('עמלת המרה סמויה בעסקאות במט"ח'), src: fxRows.map(t => t.id), basis: T('{n} עסקאות במט"ח בסך {total} ₪. הערכה: עמלת המרה של כ-2.5% כלולה בשער החיוב', { n: fxRows.length, total: total.toFixed(2) }), monthly, annual: round2(monthly * 12), cost: 0, step: T('השתמש בכרטיס או בארנק דיגיטלי ללא עמלת המרה בקניות בחו"ל ובאתרים זרים.'), certainty: 'low' });
   }
   /* recurring charges */
   for (const s of st._series || []) {
     const acted = Object.keys(st.actions || {}).some(id => id.endsWith('|' + s.key));
     if (s.sign > 0 || (diffDays(s.last.date, today) > 62 && !acted)) continue;
-    const a = A[s.acc] || {}, m = round2(toMain(st, s.last.amount, s.last.cur)), basis = `${s.ids.length} חיובים חוזרים של "${s.desc}" ב"${a.name}", האחרון ${s.last.date} בסך ${m.toFixed(2)} ₪`;
+    const a = A[s.acc] || {}, m = round2(toMain(st, s.last.amount, s.last.cur)), basis = T('{n} חיובים חוזרים של "{desc}" ב"{acc}", האחרון {d} בסך {amt} ₪', { n: s.ids.length, desc: s.desc, acc: a.name, d: s.last.date, amt: m.toFixed(2) });
     if (RE.fee.test(s.desc)) continue;
-    if (s.cat === 'מנויים' || RE.sub.test(s.desc)) ops.push({ id: 'cancel|' + s.key, target: s.key, type: 'cancel', title: `ביטול או השהיה של ${s.desc}`, src: s.ids, basis, monthly: m, annual: round2(m * 12), cost: 0, step: 'בדוק כמה אתה משתמש בשירות. אם מעט, בטל או השהה אותו באתר הספק.', certainty: 'בינונית' });
+    if (s.cat === 'מנויים' || RE.sub.test(s.desc)) ops.push({ id: 'cancel|' + s.key, target: s.key, type: 'cancel', title: T('ביטול או השהיה של {desc}', { desc: s.desc }), src: s.ids, basis, monthly: m, annual: round2(m * 12), cost: 0, step: T('בדוק כמה אתה משתמש בשירות. אם מעט, בטל או השהה אותו באתר הספק.'), certainty: 'medium' });
     if (s.prev.length >= 2 && (s.standing || ['מנויים', 'חשבונות ותקשורת', 'ביטוחים', 'דיור', 'חינוך וילדים', 'בריאות', 'משכנתא והלוואות'].includes(s.cat))) {
       const pm = median(s.prev);
-      if (s.last.amount > pm * 1.03 && s.last.amount - pm >= 2) ops.push({ id: 'price|' + s.key, target: s.key, type: 'price_up', title: `עליית מחיר: ${s.desc}`, src: s.ids, basis: `${basis}. קודם: ${pm.toFixed(2)} ₪`, monthly: round2(toMain(st, s.last.amount - pm, s.last.cur)), annual: round2(toMain(st, s.last.amount - pm, s.last.cur) * 12), cost: 0, step: 'פנה לספק ובקש לחזור למחיר הקודם או לעבור למסלול זול יותר. הזכר שאתה שוקל לעזוב.', certainty: 'גבוהה' });
+      if (s.last.amount > pm * 1.03 && s.last.amount - pm >= 2) ops.push({ id: 'price|' + s.key, target: s.key, type: 'price_up', title: T('עליית מחיר: {desc}', { desc: s.desc }), src: s.ids, basis: basis + T('. קודם: {amt} ₪', { amt: pm.toFixed(2) }), monthly: round2(toMain(st, s.last.amount - pm, s.last.cur)), annual: round2(toMain(st, s.last.amount - pm, s.last.cur) * 12), cost: 0, step: T('פנה לספק ובקש לחזור למחיר הקודם או לעבור למסלול זול יותר. הזכר שאתה שוקל לעזוב.'), certainty: 'high' });
     }
-    if (s.cat === 'ביטוחים') ops.push({ id: 'ins|' + s.key, target: s.key, type: 'insurance', title: `השוואת ביטוח: ${s.desc}`, src: s.ids, basis: basis + '. הערכה: כ-15% חיסכון בהשוואת מחירים', monthly: round2(m * 0.15), annual: round2(m * 0.15 * 12), cost: 0, step: 'בדוק ב"הר הביטוח" של משרד האוצר אם יש כפל ביטוחים, וקבל הצעות משתי חברות נוספות.', certainty: 'נמוכה' });
-    if (s.cat === 'חשבונות ותקשורת' && /סלקום|פרטנר|פלאפון|הוט|hot|בזק|yes|גולן|012|019|אינטרנט|סלולר/i.test(s.desc)) ops.push({ id: 'tel|' + s.key, target: s.key, type: 'telecom', title: `מסלול זול יותר: ${s.desc}`, src: s.ids, basis: basis + '. הערכה: כ-25% חיסכון במעבר מסלול', monthly: round2(m * 0.25), annual: round2(m * 0.25 * 12), cost: 0, step: 'השווה מסלולים אצל ספקים אחרים ובקש מהספק הנוכחי להתאים מחיר.', certainty: 'נמוכה' });
+    if (s.cat === 'ביטוחים') ops.push({ id: 'ins|' + s.key, target: s.key, type: 'insurance', title: T('השוואת ביטוח: {desc}', { desc: s.desc }), src: s.ids, basis: basis + T('. הערכה: כ-15% חיסכון בהשוואת מחירים'), monthly: round2(m * 0.15), annual: round2(m * 0.15 * 12), cost: 0, step: T('בדוק ב"הר הביטוח" של משרד האוצר אם יש כפל ביטוחים, וקבל הצעות משתי חברות נוספות.'), certainty: 'low' });
+    if (s.cat === 'חשבונות ותקשורת' && /סלקום|פרטנר|פלאפון|הוט|\bhot\b|בזק|yes|גולן|012|019|אינטרנט|סלולר|cellcom|partner|pelephone|bezeq|golan|internet|mobile/i.test(s.desc)) ops.push({ id: 'tel|' + s.key, target: s.key, type: 'telecom', title: T('מסלול זול יותר: {desc}', { desc: s.desc }), src: s.ids, basis: basis + T('. הערכה: כ-25% חיסכון במעבר מסלול'), monthly: round2(m * 0.25), annual: round2(m * 0.25 * 12), cost: 0, step: T('השווה מסלולים אצל ספקים אחרים ובקש מהספק הנוכחי להתאים מחיר.'), certainty: 'low' });
   }
   /* tracking: potential / done / observed */
   for (const o of ops) {
@@ -611,7 +617,7 @@ MP.opportunities = function (st, today) {
     if (cycles >= 1 && (fg || sr)) {
       const perMonth = round2(sum(after, M) / cycles), before = act.before ?? o.before;
       o.observed = round2(Math.min(before, Math.max(0, before - perMonth)));
-      o.observedBasis = `${after.length} חיובים מאז ${act.at} (${cycles} חודשים): ${perMonth.toFixed(2)} ₪ בחודש בממוצע, לעומת ${before.toFixed(2)} ₪ לפני כן`;
+      o.observedBasis = T('{n} חיובים מאז {d} ({m} חודשים): {avg} ₪ בחודש בממוצע, לעומת {before} ₪ לפני כן', { n: after.length, d: act.at, m: cycles, avg: perMonth.toFixed(2), before: before.toFixed(2) });
     }
   }
   /* alternatives for the same expense never add up: count the best one per target */
