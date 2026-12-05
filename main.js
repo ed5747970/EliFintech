@@ -9,7 +9,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 380, minHeight: 500,
-    title: 'Money Plan', backgroundColor: '#F7F6F2',
+    title: 'Money Plan', backgroundColor: '#F6F7F6',
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
   });

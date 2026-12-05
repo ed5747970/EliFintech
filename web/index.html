@@ -8,15 +8,15 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#16181D">
+<meta name="theme-color" content="#15191C">
 <style>
-/* LOOK (v2.5) gold on graphite: graphite #16181D for the main card, gold gradient #F1D27A > #D4A537 > #A9781A for buttons, the $ and the swash, warm #F7F6F2 ground, white surfaces.
+/* LOOK (v2.5) emerald on graphite: graphite #15191C for the main card, emerald gradient #3DDC97 > #12B886 > #0B8A5F for the $, swash and icon arrow, #F6F7F6 ground, white surfaces.
    Few frames and shadows: spacing, short headings and thin dividers separate areas. Rubik for Hebrew and Latin, tabular figures,
    amounts isolated from the text direction. Sidebar on the right in Hebrew and on the left in English; compact top bar on phones. */
 @font-face{font-family:Rubik;font-style:normal;font-weight:300 900;font-display:swap;src:url(fonts/rubik-hebrew-wght-normal.woff2) format("woff2");unicode-range:U+0307-0308,U+0590-05FF,U+200C-2010,U+20AA,U+25CC,U+FB1D-FB4F}
 @font-face{font-family:Rubik;font-style:normal;font-weight:300 900;font-display:swap;src:url(fonts/rubik-latin-wght-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-:root{color-scheme:light;--bg:#F7F6F2;--win:#fff;--ink:#1B1D22;--quiet:#66645d;--grid:#e6e3da;--line:#efede6;--money:#8E6A12;--money-hi:#F3DC9A;--accent:#9A7414;--accent-ink:#7A5A0B;--accent-soft:#F6EED8;--gold-a:#F1D27A;--gold-b:#D4A537;--gold-c:#A9781A;--on-gold:#16181D;--hero:#16181D;--good:#1f8a4c;--good-soft:#e6f4ec;--warn:#a8590a;--warn-soft:#fbf0e1;--bad:#c4373c;--bad-soft:#fcebeb;--chrome:#faf9f5;--r:16px}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--money:#E6C163;--money-hi:#F3DC9A;--bg:#111214;--win:#1a1b1f;--ink:#F2EFE7;--quiet:#a5a299;--grid:#2d2e33;--line:#242529;--accent:#E0B654;--accent-ink:#F0CF78;--accent-soft:#2E2816;--hero:#1d1f24;--good:#62cc8f;--good-soft:#163021;--warn:#eeb05e;--warn-soft:#352816;--bad:#ef7d81;--bad-soft:#3a1c1e;--chrome:#1f2025}}
+:root{color-scheme:light;--bg:#F6F7F6;--win:#fff;--ink:#15191C;--quiet:#5f6863;--grid:#e3e7e4;--line:#edf0ee;--money:#0B8A5F;--money-hi:#d8fbe9;--accent:#0B8A5F;--accent-ink:#0a7350;--accent-soft:#e1f5ec;--gold-a:#3DDC97;--gold-b:#12B886;--gold-c:#0B8A5F;--on-gold:#fff;--btn-a:#13A574;--btn-b:#0B7F58;--hero:#15191C;--good:#1f8a4c;--good-soft:#e6f4ec;--warn:#a8590a;--warn-soft:#fbf0e1;--bad:#c4373c;--bad-soft:#fcebeb;--chrome:#f8faf9;--r:16px}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--money:#3DDC97;--money-hi:#d8fbe9;--bg:#0f1211;--win:#181c1a;--ink:#e9eeeb;--quiet:#98a39d;--grid:#29302c;--line:#222825;--accent:#34c38f;--accent-ink:#6fdcae;--accent-soft:#16302a;--hero:#1c2420;--good:#62cc8f;--good-soft:#163021;--warn:#eeb05e;--warn-soft:#352816;--bad:#ef7d81;--bad-soft:#3a1c1e;--chrome:#1d2220}}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{margin:0}
@@ -51,7 +51,7 @@ footer{margin-top:auto;padding:16px max(18px,3vw) 28px;max-width:1240px;width:10
 /* controls */
 button,.btn{font:inherit;font-size:14px;font-weight:500;min-height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--grid);background:var(--win);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;transition:background .15s,border-color .15s}
 button:hover,.btn:hover{border-color:color-mix(in srgb,var(--accent) 40%,var(--grid))}
-button.pri{background:linear-gradient(135deg,var(--gold-a),var(--gold-b) 55%,var(--gold-c));border-color:transparent;color:var(--on-gold);font-weight:600}button.pri:hover{filter:brightness(1.05)}
+button.pri{background:linear-gradient(135deg,var(--btn-a),var(--btn-b));border-color:transparent;color:#fff;font-weight:600}button.pri:hover{filter:brightness(1.05)}
 button.pri:hover{background:var(--accent-ink);border-color:var(--accent-ink)}
 button.lg{min-height:48px;padding:0 22px;font-size:15px;font-weight:600;border-radius:12px}
 button.link{border:0;background:none;color:var(--accent);padding:0 4px;min-height:32px;font-weight:500}
