@@ -4,7 +4,7 @@
 Unicode true
 !include "MUI2.nsh"
 !define APP "Money Plan"
-!define VER "2.4.0"
+!define VER "2.5.0"
 !define EXE "Money Plan.exe"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\MoneyPlan"
 Name "${APP}"
