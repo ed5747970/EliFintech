@@ -102,7 +102,7 @@ function render() {
   $('#demo').hidden = !st.demo;
   $('#stat').textContent = T('סכומים ב{cur} · היום {d}', { cur: T(CURS[st.settings.cur] || st.settings.cur), d: dHe(TODAY) });
   $('#foot').textContent = window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
-  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.3' });
+  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.4' });
   const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, budget: vBudget, accounts: vAccounts }[ui.view] || vHome;
   WI = 0; $('#view').innerHTML = V();
   if (ui.focus) { const el = document.getElementById(ui.focus); if (el) { el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); } ui.focus = null; }
