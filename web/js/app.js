@@ -119,7 +119,7 @@ const mnav = ym => `<div class="mnav"><button data-act="m-1" aria-label="${T('ח
 
 /* ---------- home ---------- */
 const qTag = s => s === 'full' ? '' : s === 'partial' ? `<span class="f warn">${T('נתונים חלקיים')}</span>` : `<span class="f gray">${T('חסרים נתונים')}</span>`;
-const PIN = { salary: ['var(--good)', 'משכורת'], card: ['var(--accent)', 'כרטיס אשראי'], mortgage: ['var(--warn)', 'משכנתא'] };
+const PIN = { salary: ['var(--good)', 'משכורת'], card: ['#3f6fd8', 'כרטיס אשראי'], mortgage: ['var(--warn)', 'משכנתא'] };
 const pinOf = e => e.type === 'card_known' || e.type === 'installment' ? 'card' : e.cat === 'משכורת' ? 'salary' : /משכנת|mortgage/i.test(e.label) ? 'mortgage' : null;
 /* forecast chart: SVG drawn from the forecast's own daily curve; the x axis is time, left to right */
 function chartSvg(f, fake) {
