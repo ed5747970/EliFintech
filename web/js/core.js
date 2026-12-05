@@ -145,7 +145,7 @@ MP.ACC_TYPES = { bank: 'חשבון עו"ש', card: 'כרטיס אשראי', cash
 const LIQUID = ['bank', 'cash'];
 const ASSET = ['bank', 'cash', 'savings', 'invest', 'property'];
 const DEBT = ['loan', 'mortgage'];
-MP.newState = () => ({ v: 2, settings: { cur: 'ILS', fx: { USD: 0, EUR: 0 }, buffer: 0, goal: 0, budgets: {} }, accounts: [], txns: [], imports: [], plans: [], rules: {}, actions: {}, deletedFps: [] });
+MP.newState = () => ({ v: 2, settings: { cur: 'ILS', fx: { USD: 0, EUR: 0 }, buffer: 0, goal: 0, budgets: {} }, accounts: [], txns: [], imports: [], plans: [], rules: {}, actions: {}, deletedFps: [], conns: [] });
 MP.addAccount = function (st, a) {
   const acc = { id: a.id || 'a' + newId(), name: a.name || 'חשבון', type: a.type || 'bank', cur: a.cur || 'ILS', balance: a.balance ?? null, balAsOf: a.balAsOf || null, balSrc: a.balSrc || null, billingDay: a.billingDay || null, payFrom: a.payFrom || null, last4: a.last4 || '' };
   st.accounts.push(acc); return acc;
@@ -249,15 +249,21 @@ const chargeFor = (d, bd) => addMonths(ymOf(d) + '-01', 1, bd);
 MP.billingDayOf = billingDayOf;
 
 MP.importRows = function (st, accId, an, map, fileName, text, now) {
+  const res = MP.buildRows(an, map);
+  const out = importBuilt(st, accId, res, fileName, fileHash(text), now);
+  out.raw = { names: an.names, rows: an.body.map(b => b.cells) };
+  return out;
+};
+/* shared by file import and bank sync: rows already built ({date, desc, amount, cur, ...}) */
+function importBuilt(st, accId, res, fileName, fh, now, extra) {
   const acc = st.accounts.find(a => a.id === accId); if (!acc) throw new Error('no account');
   now = now || new Date().toISOString();
-  const res = MP.buildRows(an, map), fh = fileHash(text);
   const prev = st.imports.find(i => i.acc === accId && i.hash === fh);
   const have = new Set(st.txns.filter(t => t.acc === accId).map(t => t.fp)), del = new Set(st.deletedFps);
   const occ = {}, added = []; let dup = 0;
   const impId = 'i' + newId(), bd = acc.type === 'card' ? billingDayOf(st, acc) : 0;
   for (const r of res.rows) {
-    const inst = MP.parseInst(r.details + ' ' + r.desc);
+    const inst = r.inst || MP.parseInst(r.details + ' ' + r.desc);
     const base = [accId, r.date, r.amount.toFixed(2), MP.normDesc(r.desc), inst ? inst.k + '/' + inst.n : ''].join('|');
     const k = occ[base] = (occ[base] || 0) + 1, fp = hash(base) + '#' + k;
     if (have.has(fp) || del.has(fp)) { dup++; continue; }
@@ -273,12 +279,110 @@ MP.importRows = function (st, accId, an, map, fileName, text, now) {
     const desc = res.rows.length > 1 && res.rows[0].date > res.rows[res.rows.length - 1].date;
     const maxD = withBal.reduce((m, r) => r.date > m ? r.date : m, '');
     const same = withBal.filter(r => r.date === maxD), pick = desc ? same[0] : same[same.length - 1];
-    if (!acc.balAsOf || maxD >= acc.balAsOf || acc.balSrc !== 'file') { acc.balance = pick.balance; acc.balAsOf = maxD; acc.balSrc = 'file'; }
+    if (!acc.balAsOf || maxD >= acc.balAsOf || !['file', 'sync'].includes(acc.balSrc)) { acc.balance = pick.balance; acc.balAsOf = maxD; acc.balSrc = 'file'; }
   }
-  const imp = { id: impId, acc: accId, file: fileName, hash: fh, at: now, rows: res.rows.length, added: added.length, dup, errors: res.errors.length, skipped: res.skipped };
+  const imp = { id: impId, acc: accId, file: fileName, hash: fh, at: now, rows: res.rows.length, added: added.length, dup, errors: res.errors.length, skipped: res.skipped, ...(extra || {}) };
   st.imports.push(imp);
   MP.reconcile(st);
-  return { imp, added, dup, errors: res.errors, skipped: res.skipped, sameFile: prev || null, review: added.filter(t => t.review).length, raw: { names: an.names, rows: an.body.map(b => b.cells) } };
+  return { imp, added, dup, errors: res.errors, skipped: res.skipped, sameFile: prev || null, review: added.filter(t => t.review).length };
+}
+
+/* ---------- automatic bank sync (Windows program only; the scraping runs in the desktop app) ---------- */
+/* Banks and card companies supported by the open-source israeli-bank-scrapers library. Login fields are
+   the library's own names; labels go through T(). Credentials never enter the page's saved data. */
+MP.BANKS = {
+  hapoalim: { he: 'בנק הפועלים', en: 'Bank Hapoalim', kind: 'bank', fields: ['userCode', 'password'] },
+  leumi: { he: 'בנק לאומי', en: 'Bank Leumi', kind: 'bank', fields: ['username', 'password'] },
+  mizrahi: { he: 'בנק מזרחי טפחות', en: 'Mizrahi Tefahot Bank', kind: 'bank', fields: ['username', 'password'] },
+  discount: { he: 'בנק דיסקונט', en: 'Discount Bank', kind: 'bank', fields: ['id', 'password', 'num'] },
+  mercantile: { he: 'בנק מרכנתיל', en: 'Mercantile Bank', kind: 'bank', fields: ['id', 'password', 'num'] },
+  beinleumi: { he: 'הבנק הבינלאומי', en: 'First International Bank', kind: 'bank', fields: ['username', 'password'] },
+  otsarHahayal: { he: 'בנק אוצר החייל', en: 'Bank Otsar Hahayal', kind: 'bank', fields: ['username', 'password'] },
+  massad: { he: 'בנק מסד', en: 'Bank Massad', kind: 'bank', fields: ['username', 'password'] },
+  yahav: { he: 'בנק יהב', en: 'Bank Yahav', kind: 'bank', fields: ['username', 'nationalID', 'password'] },
+  union: { he: 'בנק איגוד', en: 'Union Bank', kind: 'bank', fields: ['username', 'password'] },
+  pagi: { he: 'בנק פאג"י', en: 'Bank Pagi', kind: 'bank', fields: ['username', 'password'] },
+  oneZero: { he: 'וואן זירו', en: 'One Zero', kind: 'bank', fields: ['email', 'password', 'phoneNumber'], otp: true },
+  max: { he: 'מקס', en: 'Max', kind: 'card', fields: ['username', 'password'] },
+  visaCal: { he: 'כאל (ויזה כאל)', en: 'Visa Cal', kind: 'card', fields: ['username', 'password'] },
+  isracard: { he: 'ישראכרט', en: 'Isracard', kind: 'card', fields: ['id', 'card6Digits', 'password'] },
+  amex: { he: 'אמריקן אקספרס', en: 'American Express', kind: 'card', fields: ['id', 'card6Digits', 'password'] },
+  beyahadBishvilha: { he: 'ביחד בשבילך', en: 'Beyahad Bishvilha', kind: 'card', fields: ['id', 'password'] },
+  behatsdaa: { he: 'בהצדעה', en: 'Behatsdaa', kind: 'card', fields: ['id', 'password'] }
+};
+MP.BANK_FIELDS = { userCode: 'קוד משתמש', username: 'שם משתמש', password: 'סיסמה', id: 'תעודת זהות', num: 'קוד מזהה', card6Digits: '6 הספרות האחרונות של הכרטיס', nationalID: 'תעודת זהות', email: 'אימייל', phoneNumber: 'מספר טלפון נייד' };
+MP.bankName = c => { const b = MP.BANKS[c]; return b ? (MP.lang === 'en' ? b.en : b.he) : c; };
+/* an ISO time from the bank (UTC) as the calendar day in Israel */
+const IL_FMT = (() => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }); } catch (e) { return null; } })();
+MP.ilDate = function (s) {
+  if (!s) return null; s = String(s);
+  if (/^\d{4}-\d\d-\d\d$/.test(s)) return s;
+  const t = Date.parse(s); if (isNaN(t)) return null;
+  return IL_FMT ? IL_FMT.format(new Date(t)) : iso(t);
+};
+/* transactions from the library -> the same rows a file import builds. Pending rows are left for a later sync. */
+MP.syncRows = function (txns, accType, accCur) {
+  const rows = [], errors = []; let skipped = 0, pending = 0;
+  (txns || []).forEach((t, i) => {
+    const line = i + 1;
+    if (t.status === 'pending') { pending++; return; }
+    const date = MP.ilDate(t.date);
+    if (!date) { errors.push({ line, msg: T('תאריך לא תקין: "{v}"', { v: String(t.date || T('ריק')) }) }); return; }
+    let a = Number(t.chargedAmount);
+    if (!isFinite(a) || t.chargedAmount === null || t.chargedAmount === undefined) a = Number(t.originalAmount);
+    if (!isFinite(a)) { errors.push({ line, msg: T('סכום חסר או לא תקין: "{v}"', { v: String(t.chargedAmount ?? T('ריק')) }) }); return; }
+    if (round2(a) === 0) { skipped++; return; }
+    const cur = MP.normCur(t.chargedCurrency) || accCur || 'ILS';
+    const oc = MP.normCur(t.originalCurrency), oa = Math.abs(Number(t.originalAmount));
+    const n = t.installments && +t.installments.total, k = t.installments && +t.installments.number;
+    rows.push({
+      line, date, chargeDate: accType === 'card' ? MP.ilDate(t.processedDate) : null,
+      desc: (String(t.description || '').trim() || '(ללא תיאור)').slice(0, 160), details: String(t.memo || '').trim().slice(0, 160),
+      amount: round2(a), cur, origAmount: isFinite(oa) && oa ? round2(oa) : null, origCur: oc || null, balance: null,
+      inst: n >= 2 && k >= 1 && k <= n && n <= 72 ? { k, n } : null
+    });
+  });
+  return { rows, errors, skipped, pending };
+};
+/* the Money Plan account for one account the bank returned: kept from earlier syncs, else the account the person
+   chose when connecting, else a new account */
+MP.syncAccountFor = function (st, conn, sa) {
+  conn.accMap = conn.accMap || {};
+  const key = String(sa.accountNumber || '?'), num = key.replace(/\D/g, '');
+  let id = conn.accMap[key];
+  if (!id || !st.accounts.some(a => a.id === id)) {
+    const used = new Set(Object.values(conn.accMap));
+    if (conn.target && !used.has(conn.target) && st.accounts.some(a => a.id === conn.target)) id = conn.target;
+    else id = MP.addAccount(st, { name: (conn.name || MP.bankName(conn.company)) + (num ? ' ' + num.slice(-4) : ''), type: (MP.BANKS[conn.company] || {}).kind || 'bank', cur: MP.normCur(sa.currency) || st.settings.cur, last4: num.slice(-4) }).id;
+    conn.accMap[key] = id;
+  }
+  const acc = st.accounts.find(a => a.id === id);
+  acc.sync = conn.id;
+  if (acc.type === 'card' && !acc.payFrom) { const b = st.accounts.filter(a => a.type === 'bank'); if (b.length === 1) acc.payFrom = b[0].id; }
+  return acc;
+};
+/* put one sync result into the data: same fingerprints and duplicate rules as a file import */
+MP.applySync = function (st, conn, result, now, today) {
+  now = now || new Date().toISOString(); today = today || MP.ilDate(now);
+  const out = { accounts: [], added: 0, dup: 0, pending: 0, errors: 0, review: 0 };
+  for (const sa of (result && result.accounts) || []) {
+    const has = (sa.txns || []).length, bal = typeof sa.balance === 'number' && isFinite(sa.balance);
+    if (!has && !bal && !(conn.accMap || {})[String(sa.accountNumber || '?')]) continue;
+    const acc = MP.syncAccountFor(st, conn, sa);
+    const res = MP.syncRows(sa.txns, acc.type, acc.cur);
+    const r = importBuilt(st, acc.id, res, T('סנכרון: {b}', { b: MP.bankName(conn.company) }), 'sync' + hash(now + acc.id), now, { sync: conn.id, pending: res.pending });
+    if (bal && acc.type !== 'card') { acc.balance = round2(sa.balance); acc.balAsOf = today; acc.balSrc = 'sync'; }
+    out.accounts.push({ acc: acc.id, added: r.added.length, dup: r.dup, pending: res.pending, errors: res.errors.length });
+    out.added += r.added.length; out.dup += r.dup; out.pending += res.pending; out.errors += res.errors.length; out.review += r.review;
+  }
+  conn.lastSync = now; conn.lastOk = now; conn.lastError = null;
+  MP.reconcile(st);
+  return out;
+};
+/* how far back to ask the bank: a little overlap with the last good sync, or the months chosen when connecting */
+MP.syncStart = function (conn, today) {
+  if (conn.lastOk) return addDays(MP.ilDate(conn.lastOk), -14);
+  return addMonths(today, -(conn.months || 3));
 };
 
 /* ---------- manual entry, edits, reviews ---------- */
