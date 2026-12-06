@@ -1,5 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('moneyplanDesktop', true);
+/* live exchange rates, fetched by the program itself (src is one of the fixed sources in core.js) */
+contextBridge.exposeInMainWorld('moneyplanFx', { get: src => ipcRenderer.invoke('fx:get', src) });
 /* bank sync: the page can save login details and ask for a sync, but can never read the details back */
 contextBridge.exposeInMainWorld('moneyplanBank', {
   info: () => ipcRenderer.invoke('bank:info'),

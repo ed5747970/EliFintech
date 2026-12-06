@@ -1,6 +1,17 @@
 /* Money Plan: English text. Key = the Hebrew text shown in the app (see MP.T in core.js). */
 (function (root) {
   var MP_EN = {
+  "שערי מטבע": "Exchange rates",
+  "רענון השערים": "Refresh rates",
+  "נבדק לאחרונה ב-{t}. לחצו לרענון.": "Last checked at {t}. Click to refresh.",
+  "שינוי מהשער הקודם": "Change from the previous rate",
+  "טוען שערים…": "Loading rates…",
+  "לא הצלחנו לטעון שערים. בדקו את החיבור לאינטרנט.": "Couldn't load rates. Check your internet connection.",
+  "אין חיבור. מוצג השער האחרון ({d})": "No connection. Showing the last rate ({d})",
+  "שער יציג של בנק ישראל": "Bank of Israel representative rate",
+  "שער הבנק המרכזי האירופי": "European Central Bank rate",
+  "שער מ-open.er-api.com": "Rate from open.er-api.com",
+  "מילוי לפי השערים העדכניים": "Fill in today's rates",
   "לא נמצאו שורות בקובץ. ודא שזה קובץ CSV של תנועות.": "No rows were found in the file. Make sure it is a CSV file of transactions.",
   "עמודה {n}": "Column {n}",
   "תאריך לא תקין בעמודה \"{col}\": \"{v}\"": "Invalid date in column \"{col}\": \"{v}\"",
