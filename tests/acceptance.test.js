@@ -280,3 +280,21 @@ test('every translatable text has an English version', () => {
   for (const c of [...MP.CAT_OUT, ...MP.CAT_IN, MP.CAT_NODETAIL, ...Object.values(MP.ACC_TYPES), ...Object.values(MP.FIELDS), ...Object.values(MP.BANK_FIELDS)]) if (EN[c] === undefined) missing.push('label: ' + c);
   assert.deepEqual(missing, []);
 });
+
+test('live exchange rates: each source gives shekels for 1 dollar and 1 euro', () => {
+  const boi = MP.fxParse('boi', { exchangeRates: [
+    { key: 'USD', currentExchangeRate: 3.291, currentChange: 0.6422, unit: 1, lastUpdate: '2026-12-04T10:22:05Z' },
+    { key: 'JPY', currentExchangeRate: 2.2, currentChange: 0, unit: 100, lastUpdate: '2026-12-04T10:22:05Z' },
+    { key: 'EUR', currentExchangeRate: 3.5587, currentChange: -0.51, unit: 1, lastUpdate: '2026-12-04T10:22:05Z' }] });
+  assert.equal(boi.USD, 3.291); assert.equal(boi.EUR, 3.5587); assert.equal(boi.chg.USD, 0.6422); assert.equal(boi.chg.EUR, -0.51);
+  assert.equal(boi.src, 'boi'); assert.equal(boi.date, '2026-12-04T10:22:05Z');
+  const ecb = MP.fxParse('ecb', { amount: 1, base: 'EUR', date: '2026-12-04', rates: { ILS: 3.56, USD: 1.08 } });
+  assert.equal(ecb.EUR, 3.56); assert.ok(Math.abs(ecb.USD - 3.56 / 1.08) < 1e-5); assert.equal(ecb.date, '2026-12-04');
+  const er = MP.fxParse('erapi', { result: 'success', time_last_update_unix: 1764806400, rates: { ILS: 1, USD: 0.304, EUR: 0.281 } });
+  assert.ok(Math.abs(er.USD - 1 / 0.304) < 1e-4); assert.ok(Math.abs(er.EUR - 1 / 0.281) < 1e-4);
+  // unusable answers give null, so the next source is tried
+  assert.equal(MP.fxParse('boi', { exchangeRates: [{ key: 'USD', currentExchangeRate: 3.3, unit: 1 }] }), null);
+  assert.equal(MP.fxParse('ecb', {}), null);
+  assert.equal(MP.fxParse('erapi', { result: 'error' }), null);
+  assert.equal(MP.fxParse('other', {}), null);
+});
