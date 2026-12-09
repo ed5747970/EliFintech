@@ -1,7 +1,7 @@
 {
   "name": "money-plan",
   "productName": "Money Plan",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "description": "ניהול כסף וחיסכון למשקי בית בישראל: תזרים, תחזית, סכום פנוי והזדמנויות חיסכון.",
   "main": "main.js",
   "author": "Elisar",
@@ -19,6 +19,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "security.js",
       "bank/**",
       "web/**",
       "build/icon.png"
@@ -45,7 +46,10 @@
     "israeli-bank-scrapers-core": "6.13.0"
   },
   "devDependencies": {
-    "electron": "^45.6.1",
+    "electron": "45.6.2",
     "electron-builder": "^26.0.0"
+  },
+  "overrides": {
+    "puppeteer-core": "26.1.0"
   }
 }

@@ -774,6 +774,98 @@ MP.fxParse = function (src, j) {
   return r;
 };
 
+/* ---------- untrusted saved data (backup files, old saves) ----------
+   A backup file can come from anywhere, so nothing in it is trusted: every field is rebuilt from a fixed list,
+   ids may only hold letters, digits and - _ . #, numbers must be real numbers, dates must look like dates.
+   Anything else is dropped. This keeps a crafted file from putting HTML or script into the page. */
+MP.sanitize = function (raw) {
+  const st = MP.newState();
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const arr = v => Array.isArray(v) ? v.filter(isObj) : [];
+  const ID = v => typeof v === 'string' && /^[\w.#-]{1,100}$/.test(v) ? v : null;
+  const STR = (v, n = 300) => typeof v === 'string' ? v.slice(0, n) : typeof v === 'number' && isFinite(v) ? String(v) : '';
+  const NUM = v => typeof v === 'number' && isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && isFinite(+v) ? +v : null;
+  const INT = (v, lo, hi) => { const n = NUM(v); return n !== null && Number.isInteger(n) && n >= lo && n <= hi ? n : null; };
+  const DATE = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? v : null;
+  const TIME = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d(T[\d:.]+(Z|[+-]\d\d:?\d\d)?)?$/.test(v) ? v : null;
+  const CUR = v => typeof v === 'string' && /^[A-Z]{3}$/.test(v) ? v : null;
+  const WORD = v => typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : null;
+  const KEY = v => typeof v === 'string' && v.length <= 200 && v !== '__proto__' && v !== 'constructor' && v !== 'prototype';
+  const put = (o, k, v) => { if (v !== null && v !== undefined && v !== '') o[k] = v; };
+  if (!isObj(raw)) return st;
+  if (raw.demo === true) st.demo = true;
+
+  const s = isObj(raw.settings) ? raw.settings : {};
+  st.settings.cur = ['ILS', 'USD', 'EUR'].includes(s.cur) ? s.cur : 'ILS';
+  if (isObj(s.fx)) for (const [c, r] of Object.entries(s.fx)) if (CUR(c)) st.settings.fx[c] = Math.max(0, NUM(r) || 0);
+  st.settings.buffer = Math.max(0, NUM(s.buffer) || 0);
+  st.settings.goal = Math.max(0, NUM(s.goal) || 0);
+  if (isObj(s.budgets)) for (const [c, b] of Object.entries(s.budgets)) if (KEY(c) && NUM(b) > 0) st.settings.budgets[c] = NUM(b);
+
+  for (const a of arr(raw.accounts)) {
+    const id = ID(a.id); if (!id || st.accounts.some(x => x.id === id)) continue;
+    const acc = { id, name: STR(a.name, 120) || 'חשבון', type: MP.ACC_TYPES[a.type] ? a.type : 'bank', cur: CUR(a.cur) || 'ILS',
+      balance: NUM(a.balance), balAsOf: DATE(a.balAsOf), balSrc: WORD(a.balSrc), billingDay: INT(a.billingDay, 1, 31), payFrom: ID(a.payFrom), last4: STR(a.last4, 4).replace(/\D/g, '') };
+    put(acc, 'sync', ID(a.sync));
+    if (isObj(a.map)) { const m = {}; for (const [k, v] of Object.entries(a.map)) if (WORD(k)) { if (k === 'names') m.names = STR(v, 4000); else if (INT(v, -1, 999) !== null) m[k] = INT(v, -1, 999); else if (WORD(v) || CUR(v)) m[k] = v; } acc.map = m; }
+    st.accounts.push(acc);
+  }
+  const accIds = new Set(st.accounts.map(a => a.id));
+  for (const a of st.accounts) if (a.payFrom && !accIds.has(a.payFrom)) a.payFrom = null;
+
+  const seen = new Set();
+  for (const t of arr(raw.txns)) {
+    const id = ID(t.id), acc = ID(t.acc), date = DATE(t.date), amount = NUM(t.amount);
+    if (!id || seen.has(id) || !accIds.has(acc) || !date || amount === null) continue;
+    seen.add(id);
+    const x = { id, acc, fp: ID(t.fp) || 'm' + newId(), added: TIME(t.added) || '2026-01-01T00:00:00Z', date, desc: STR(t.desc, 300), amount: round2(amount), cur: CUR(t.cur) || 'ILS' };
+    put(x, 'imp', ID(t.imp)); put(x, 'line', INT(t.line, 0, 1e7)); put(x, 'details', STR(t.details, 300));
+    put(x, 'chargeDate', DATE(t.chargeDate)); if (t.chargeEst === true) x.chargeEst = true;
+    if (NUM(t.origAmount) !== null && CUR(t.origCur)) { x.origAmount = NUM(t.origAmount); x.origCur = CUR(t.origCur); }
+    if (isObj(t.inst)) { const n = INT(t.inst.n, 2, 360), k = INT(t.inst.k, 1, 360); if (n && k && k <= n) x.inst = { k, n }; }
+    put(x, 'instTotal', NUM(t.instTotal));
+    if (typeof t.cat === 'string') x.cat = STR(t.cat, 80);
+    if (t.catUser === true) x.catUser = true; if (t.rec === true) x.rec = true;
+    if (isObj(t.resolved)) { const r = {}; for (const [k, v] of Object.entries(t.resolved)) if (WORD(k) && WORD(v)) r[k] = v; x.resolved = r; }
+    st.txns.push(x);
+  }
+
+  for (const i of arr(raw.imports)) {
+    const id = ID(i.id); if (!id || st.imports.some(x => x.id === id)) continue;
+    const x = { id, acc: ID(i.acc), file: STR(i.file, 200), hash: WORD(i.hash), at: TIME(i.at) || '2026-01-01T00:00:00Z' };
+    for (const k of ['rows', 'added', 'dup', 'errors', 'skipped', 'pending']) if (i[k] !== undefined) x[k] = INT(i[k], 0, 1e7) || 0;
+    put(x, 'sync', ID(i.sync));
+    st.imports.push(x);
+  }
+
+  for (const p of arr(raw.plans)) {
+    const id = ID(p.id), acc = ID(p.acc), date = DATE(p.date), n = INT(p.n, 2, 360), total = NUM(p.total);
+    if (!id || !accIds.has(acc) || !date || !n || total === null) continue;
+    st.plans.push({ id, acc, desc: STR(p.desc, 300), date, n, total: Math.abs(round2(total)), cur: CUR(p.cur) || 'ILS', cat: STR(p.cat, 80), manual: p.manual === true, added: TIME(p.added) || '2026-01-01T00:00:00Z' });
+  }
+
+  if (isObj(raw.rules)) for (const [k, v] of Object.entries(raw.rules)) if (KEY(k) && typeof v === 'string') st.rules[k] = STR(v, 80);
+  if (isObj(raw.actions)) for (const [k, v] of Object.entries(raw.actions)) if (KEY(k) && isObj(v) && WORD(v.status)) st.actions[k] = { status: v.status, at: DATE(v.at) || '2026-01-01', claimed: NUM(v.claimed) || 0, before: NUM(v.before) || 0 };
+  st.deletedFps = (Array.isArray(raw.deletedFps) ? raw.deletedFps : []).map(ID).filter(Boolean);
+
+  for (const c of arr(raw.conns)) {
+    const id = ID(c.id); if (!id || !MP.BANKS[c.company] || st.conns.some(x => x.id === id)) continue;
+    const x = { id, company: c.company, name: STR(c.name, 120) || MP.bankName(c.company), target: ID(c.target), months: INT(c.months, 1, 24) || 3, accMap: {}, showBrowser: c.showBrowser === true };
+    if (isObj(c.accMap)) for (const [k, v] of Object.entries(c.accMap)) if (KEY(k) && ID(v)) x.accMap[k] = v;
+    for (const k of ['created', 'lastSync', 'lastOk']) put(x, k, TIME(c[k]));
+    x.lastError = isObj(c.lastError) ? { type: WORD(c.lastError.type) || 'GENERIC', msg: STR(c.lastError.msg, 300) } : null;
+    if (isObj(c.lastResult)) x.lastResult = { added: INT(c.lastResult.added, 0, 1e7) || 0, dup: INT(c.lastResult.dup, 0, 1e7) || 0, pending: INT(c.lastResult.pending, 0, 1e7) || 0 };
+    st.conns.push(x);
+  }
+  return st;
+};
+
+/* the original file rows kept for one import: { names: [text], rows: [[text]] } */
+MP.sanitizeRaw = function (r) {
+  if (!r || typeof r !== 'object' || !Array.isArray(r.names) || !Array.isArray(r.rows)) return null;
+  const cell = v => typeof v === 'string' ? v.slice(0, 500) : typeof v === 'number' && isFinite(v) ? String(v) : '';
+  return { names: r.names.slice(0, 200).map(cell), rows: r.rows.slice(0, 100000).filter(Array.isArray).map(x => x.slice(0, 200).map(cell)) };
+};
 MP.migrateV1 = function (data) {
   const st = MP.newState(), s = data.settings || {};
   st.settings.cur = ['ILS', 'USD', 'EUR'].includes(s.cur) ? s.cur : 'ILS';
