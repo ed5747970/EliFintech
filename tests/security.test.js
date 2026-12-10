@@ -110,3 +110,36 @@ test('the Windows program window and bank functions are locked down', () => {
   const json = JSON.parse(read('package.json'));
   assert.ok(json.build.files.includes('security.js'));
 });
+
+test('ids that name built-in object parts are refused, in the page data and in the saved bank logins', () => {
+  const clean = MP.sanitize({ accounts: [{ id: '__proto__', name: 'x' }, { id: 'constructor', name: 'y' }, { id: 'a1', name: 'z' }] });
+  assert.deepEqual(clean.accounts.map(a => a.id), ['a1']);
+  const desk = read('bank/desktop.js');
+  assert.ok(/Object\.create\(null\)/.test(desk) && /own\(L\.SCRAPERS, company\)/.test(desk) && /own\(st\.logins, id\)/.test(desk));
+});
+
+test('amounts too big to be real numbers are refused on import', () => {
+  const big = '9'.repeat(400), csv = `תאריך,תיאור,סכום\n01/11/2026,ok,-10\n02/11/2026,huge,-${big}\n`;
+  const an = MP.analyze(csv), r = MP.buildRows(an, an.map);
+  assert.equal(r.rows.length, 1); assert.equal(r.errors.length, 1);
+});
+
+test('the page refuses to run inside another site\'s frame', () => {
+  assert.ok(/window\.top !== window\.self/.test(read('web/js/app.js')));
+});
+
+test('the installed program is built with Electron\'s security switches (fuses)', () => {
+  const f = JSON.parse(read('package.json')).build.electronFuses;
+  assert.equal(f.runAsNode, false); assert.equal(f.enableNodeOptionsEnvironmentVariable, false); assert.equal(f.enableNodeCliInspectArguments, false);
+  assert.equal(f.onlyLoadAppFromAsar, true); assert.equal(f.enableEmbeddedAsarIntegrityValidation, true); assert.equal(f.enableCookieEncryption, true);
+});
+
+test('build workflows pin actions to exact commits and only the release step can write', () => {
+  for (const f of ['website.yml', 'windows.yml']) {
+    const y = read('.github/workflows/' + f);
+    for (const m of y.matchAll(/uses:\s*(\S+)/g)) assert.ok(/@[0-9a-f]{40}$/.test(m[1]), `${f}: ${m[1]} is not pinned`);
+  }
+  const w = read('.github/workflows/windows.yml');
+  assert.ok(/^permissions:\s*\n\s+contents: read/m.test(w));
+  assert.equal((w.match(/contents: write/g) || []).length, 1);
+});

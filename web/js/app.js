@@ -2,6 +2,8 @@
    Every visible text goes through T('Hebrew text', {params}); English comes from js/i18n.js. */
 (function () {
 'use strict';
+/* the app must not run inside another site's frame (clickjacking): GitHub Pages can't send frame-ancestors */
+if (window.top !== window.self) { document.documentElement.hidden = true; try { window.top.location.href = window.location.href; } catch (e) { } return; }
 const MP = window.MP, T = MP.T;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -635,6 +637,7 @@ function backup() {
   a.href = URL.createObjectURL(b); a.download = 'money-plan-backup-' + TODAY + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 async function restore(file) {
+  if (file.size > 100e6) { toast(T('הקובץ גדול מדי. נסו לייצא תקופה קצרה יותר.')); return; }
   let o; try { o = JSON.parse(await file.text()); } catch (e) { o = null; }
   if (!o || o.app !== 'moneyplan') { toast(T('זה לא קובץ גיבוי של Money Plan.')); return; }
   let next;

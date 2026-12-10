@@ -228,7 +228,7 @@ MP.buildRows = function (an, map) {
       rawAmt = get(map.amount); a = MP.num(rawAmt);
       if (map.sign === 'plusout') a = -a; else if (map.sign === 'allout') a = -Math.abs(a); else if (map.sign === 'allin') a = Math.abs(a);
     }
-    if (isNaN(a)) { errors.push({ line, msg: T('סכום חסר או לא תקין: "{v}"', { v: rawAmt || T('ריק') }) }); continue; }
+    if (!isFinite(a)) { errors.push({ line, msg: T('סכום חסר או לא תקין: "{v}"', { v: rawAmt || T('ריק') }) }); continue; }
     if (a === 0) { skipped++; continue; }
     const cd = map.chargeDate >= 0 ? MP.pdate(get(map.chargeDate), map.dfmt) : null;
     const oa = map.origAmount >= 0 ? Math.abs(MP.num(get(map.origAmount))) : NaN;
@@ -782,7 +782,7 @@ MP.sanitize = function (raw) {
   const st = MP.newState();
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   const arr = v => Array.isArray(v) ? v.filter(isObj) : [];
-  const ID = v => typeof v === 'string' && /^[\w.#-]{1,100}$/.test(v) ? v : null;
+  const ID = v => typeof v === 'string' && /^[\w.#-]{1,100}$/.test(v) && !/^(__proto__|constructor|prototype)$/.test(v) ? v : null;
   const STR = (v, n = 300) => typeof v === 'string' ? v.slice(0, n) : typeof v === 'number' && isFinite(v) ? String(v) : '';
   const NUM = v => typeof v === 'number' && isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && isFinite(+v) ? +v : null;
   const INT = (v, lo, hi) => { const n = NUM(v); return n !== null && Number.isInteger(n) && n >= lo && n <= hi ? n : null; };
