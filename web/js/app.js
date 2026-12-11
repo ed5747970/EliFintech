@@ -143,10 +143,10 @@ function render() {
   $('#demo').hidden = !st.demo;
   $('#stat').textContent = T('סכומים ב{cur} · היום {d}', { cur: T(CURS[st.settings.cur] || st.settings.cur), d: dHe(TODAY) });
   $('#foot').textContent = window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
-  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.6.1' });
+  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.7.0' });
   const cur = $(`#tabs [data-go="${ui.view}"] [data-t]`); $('#ptitle').textContent = !st.accounts.length && ui.view === 'home' ? T('ברוכים הבאים') : cur ? cur.textContent : '';
   $('#foot').hidden = !st.accounts.length && ui.view === 'home'; document.body.classList.toggle('empty', !st.accounts.length);
-  const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, budget: vBudget, accounts: vAccounts }[ui.view] || vHome;
+  const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, goals: vGoals, budget: vBudget, accounts: vAccounts }[ui.view] || vHome;
   WI = 0; $('#view').innerHTML = V(); fxRender();
   if (ui.focus) { const el = document.getElementById(ui.focus); if (el) { el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); } ui.focus = null; }
 }
@@ -260,7 +260,7 @@ function vHome() {
       <section class="panel"><div class="ph"><div><h2>${T('יתרה חזויה')}</h2><p class="small">${F.hasBalance ? T('הנמוכה ביותר {a} ב-{d} · בסוף התקופה {b}', { a: f0(F.min), d: dSh(F.minDate), b: f0(F.endBalance) }) : ''}</p></div>${seg}</div>${chart}
         <details class="fdet"><summary>${T('פירוט התחזית')} <span class="small">(${T('{n} שורות', { n: F.events.length })})</span></summary><p class="small" style="margin:8px 0">${evNote}</p><div class="scroll"><table><thead><tr><th>${T('תאריך')}</th><th>${T('מה')}</th><th class="num">${T('סכום')}</th><th class="num">${T('יתרה צפויה')}</th></tr></thead><tbody>${evRows}</tbody></table></div></details>
       </section>
-      <section class="panel"><div class="ph"><h2>${T('הזדמנויות לחיסכון')}</h2></div>${opsHtml}</section>
+      <div class="stack16"><section class="panel"><div class="ph"><h2>${T('הזדמנויות לחיסכון')}</h2></div>${opsHtml}</section>${homeGoals()}</div>
     </div>
   </div>`;
 }
@@ -467,6 +467,65 @@ function vOps() {
   return `<div class="stack16">${tot}${win(T('פעולות שיכולות לחסוך כסף'), list || `<p class="small">${T('עוד לא נמצאו הזדמנויות. ייבאו לפחות חודשיים של תנועות מהבנק ומחברת האשראי.')}</p>`, T('{n} פעולות', { n: ops.length }))}</div>`;
 }
 
+/* ---------- savings goals ---------- */
+const nMonths = n => n === 1 ? T('חודש אחד') : T('{n} חודשים', { n });
+const GST = { done: ['ok', 'היעד הושג'], ok: ['ok', 'בהישג יד'], tight: ['warn', 'צפוף'], over: ['bad', 'לא מסתדר בתקציב'], late: ['bad', 'התאריך עבר'], nodata: ['gray', 'חסרים נתונים'], nodate: ['acc', 'בלי תאריך'] };
+const goalForm = (id, g = {}) => `<form id="${id}" class="fm" autocomplete="off">
+    <label>${T('על מה חוסכים?')}<input name="name" maxlength="80" required value="${esc(g.name || '')}" placeholder="${T('למשל: חופשה משפחתית')}"></label>
+    <label>${T('סכום היעד')}<input name="target" type="number" min="1" step="any" inputmode="decimal" required value="${g.target || ''}"></label>
+    <label>${T('כבר נחסך')}<input name="saved" type="number" min="0" step="any" inputmode="decimal" value="${g.saved || ''}" placeholder="0"></label>
+    <label>${T('תאריך יעד (לא חובה)')}<input name="date" type="date" min="${MP.addDays(TODAY, 1)}" value="${g.date || ''}"></label>
+    <button class="pri" type="submit">${g.id ? T('שמירה') : T('הוספת יעד')}</button></form>`;
+function goalText(x, plan) {
+  const C = plan.capacity.value;
+  switch (x.status) {
+    case 'done': return T('כל הכבוד! חסכתם {a}.', { a: f0(x.g.saved) });
+    case 'ok': case 'tight': return `<b>${T('הפרישו {m} בחודש במשך {n}, עד {d}.', { m: f0(x.monthly), n: nMonths(x.months), d: dHe(x.g.date) })}</b> ${x.status === 'tight' ? T('זה כמעט כל מה שנשאר לכם בסוף חודש, אז כדאי לבדוק את ההזדמנויות לחיסכון.') : T('זה מסתדר עם מה שנשאר לכם בדרך כלל בסוף חודש.')}`;
+    case 'over': return `<b>${T('כדי להגיע עד {d} צריך {m} בחודש.', { d: dHe(x.g.date), m: f0(x.monthly) })}</b> ${T('אחרי היעדים שמוקדמים ממנו נשארים לו בערך {a} בחודש.', { a: f0(x.affordable) })} ${x.newDate ? T('בקצב הזה תגיעו ליעד בערך ב{m}.', { m: mName(x.newDate.slice(0, 7)) }) : ''} ${T('אפשר לדחות את התאריך, או למצוא עוד {g} בחודש.', { g: f0(x.monthly - x.affordable) })}`;
+    case 'late': return `<b>${T('תאריך היעד עבר, וחסרים עוד {r}.', { r: f0(x.remaining) })}</b> ${x.newDate ? T('בקצב של מה שנשאר לכם בחודש, תגיעו ליעד בערך ב{m}. עדכנו את התאריך.', { m: mName(x.newDate.slice(0, 7)) }) : T('עדכנו את התאריך.')}`;
+    case 'nodata': return `<b>${T('הפרישו {m} בחודש במשך {n}, עד {d}.', { m: f0(x.monthly), n: nMonths(x.months), d: dHe(x.g.date) })}</b> ${T('ייבאו תנועות של כמה חודשים כדי לבדוק אם זה מסתדר עם התקציב.')}`;
+    case 'nodate': return x.monthly ? `<b>${T('אם תפרישו {m} בחודש, תגיעו ליעד בערך ב{e}.', { m: f0(x.monthly), e: mName(x.eta.slice(0, 7)) })}</b> ${T('זה החלק שלו ממה שנשאר לכם בחודש אחרי היעדים עם תאריך.')}` : C === null ? T('ייבאו תנועות של כמה חודשים, או קבעו תאריך יעד, ונחשב כמה להפריש בכל חודש.') : T('אחרי היעדים עם תאריך לא נשאר כסף בחודש ליעד הזה. קבעו לו תאריך מאוחר יותר או מצאו עוד חיסכון.');
+  }
+  return '';
+}
+function goalCard(x, plan) {
+  const g = x.g, S = GST[x.status] || GST.nodate;
+  return `<div class="goal"><div class="goal-h"><b class="goal-n">${esc(g.name)}</b><span class="f ${S[0]}">${T(S[1])}</span></div>
+    <div class="goal-m"><span class="num"><b>${f0(g.saved)}</b> ${T('מתוך {t}', { t: f0(g.target) })}</span><span class="num">${x.pct}%</span></div>
+    <div class="mt" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${x.pct}" aria-label="${esc(T('התקדמות: {n}%', { n: x.pct }))}"><i class="${x.status === 'done' ? 'sv' : ''}" style="width:${x.pct}%"></i></div>
+    <p class="goal-p">${goalText(x, plan)}</p>
+    ${x.status !== 'done' ? `<p class="goal-eta">${x.etaDate ? T('לפי התוכנית: עוד {n}, בערך ב{m}', { n: nMonths(x.etaMonths), m: mName(x.etaDate.slice(0, 7)) }) : T('לפי התוכנית: עוד אין מספיק נתונים כדי לחשב מתי')}${x.fastMonths && x.fastMonths < (x.etaMonths || Infinity) ? ` <span class="small">· ${T('הכי מהר: {n}, אם כל מה שנשאר בחודש ילך ליעד הזה', { n: nMonths(x.fastMonths) })}</span>` : ''}</p>` : ''}
+    ${g.date && x.status !== 'done' ? `<p class="small">${T('תאריך יעד: {d} · חסרים {r}', { d: dHe(g.date), r: f0(x.remaining) })}</p>` : x.status !== 'done' ? `<p class="small">${T('חסרים {r}', { r: f0(x.remaining) })}</p>` : ''}
+    <div class="acts">${x.status !== 'done' ? `<label class="dep"><span class="sr">${T('סכום להוספה ל{n}', { n: esc(g.name) })}</span><input type="number" min="0.01" step="any" inputmode="decimal" id="gd-${esc(g.id)}" placeholder="${T('סכום')}"></label><button class="sm pri" data-gadd="${esc(g.id)}">${T('הוספתי לחיסכון')}</button>` : ''}<button class="sm" data-gedit="${esc(g.id)}">${T('עריכה')}</button><button class="sm" data-gdel="${esc(g.id)}">${T('מחיקה')}</button></div></div>`;
+}
+function vGoals() {
+  const plan = MP.goalPlan(st, TODAY), C = plan.capacity.value, n = plan.goals.length;
+  const av = st.accounts.length ? MP.home(st, TODAY).avail.value : null;
+  const kpis = `<div class="kpis">
+    <div class="kpi"><div class="lbl">${T('נחסך עד עכשיו')}</div><b class="v">${f0(plan.saved)}</b><span class="sub">${T('מתוך {t} בכל היעדים', { t: f0(plan.target) })}</span></div>
+    <div class="kpi${C === null ? ' na' : ''}"><div class="lbl">${T('נשאר לכם בסוף חודש')}</div><b class="v">${C === null ? '—' : f0(C)}</b><span class="sub">${C === null ? T('צריך לפחות חודש מלא של תנועות') : T('בממוצע, ב-{n} החודשים המלאים האחרונים', { n: plan.capacity.months.length })}</span></div>
+    <div class="kpi"><div class="lbl">${T('היעדים צריכים')}</div><b class="v ${plan.gap ? 'neg' : ''}">${f0(plan.needDated)}</b><span class="sub">${T('בחודש, ליעדים עם תאריך')}</span></div></div>`;
+  let sum = '';
+  if (n && C !== null) sum = plan.gap ? `<div class="alert"><span class="dot" style="background:var(--bad)"></span><div class="body"><b>${T('חסרים {g} בחודש כדי לעמוד בכל התאריכים.', { g: f0(plan.gap) })}</b> <span class="small">${T('אפשר לדחות תאריך, להקטין יעד או לקצץ בהוצאות.')}</span></div><button class="sm" data-go="ops">${T('הזדמנויות לחיסכון')}</button></div>`
+    : `<div class="alert"><span class="dot" style="background:var(--good)"></span><div class="body"><b>${T('התוכנית מסתדרת.')}</b> <span class="small">${T('אחרי היעדים עם תאריך נשארים לכם בערך {a} בחודש.', { a: f0(plan.left) })}</span></div></div>`;
+  if (n && av > 0) sum += `<div class="alert"><span class="dot" style="background:var(--accent)"></span><div class="body"><b>${T('אפשר להעביר כבר עכשיו עד {a}.', { a: f0(av) })}</b> <span class="small">${T('זה הסכום הפנוי להקצאה, בלי לרדת מתחת לכרית הביטחון ב-30 הימים הקרובים.')}</span></div></div>`;
+  const how = `<details class="how"><summary>${T('איך זה חושב?')}</summary><p class="small" style="margin-top:6px">${T('לכל יעד: הסכום שחסר מחולק במספר החודשים שנשארו עד התאריך. מה שנשאר לכם בסוף חודש הוא הממוצע של הכנסות פחות הוצאות ב-3 החודשים המלאים האחרונים, לפי התנועות שנקלטו. היעדים עם התאריך המוקדם ביותר מתוכננים ראשונים, ויעדים בלי תאריך מתחלקים במה שנשאר.')}</p>${plan.capacity.months.length ? bk(plan.capacity.months.map(m => [esc(mName(m.ym)), sgn0(m.net), m.net < 0 ? 'neg' : 'pos'])) : ''}</details>`;
+  const list = n ? plan.goals.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.g.date || '9999').localeCompare(b.g.date || '9999')).map(x => goalCard(x, plan)).join('')
+    : `<p class="small">${T('עוד אין יעדים. הוסיפו את הדבר הראשון שאתם חוסכים בשבילו: חופשה, רכב, קרן חירום או מקדמה לדירה.')}</p>`;
+  return `<div class="stack16">${kpis}${sum ? `<div class="alerts">${sum}</div>` : ''}
+    ${win(T('היעדים שלכם'), `<div class="goals">${list}</div>${n ? how : ''}`, n ? T('{n} יעדים', { n }) : '')}
+    ${win(T('יעד חדש'), goalForm('goalNew'))}</div>`;
+}
+function goalModal(id) {
+  const g = (st.goals || []).find(x => x.id === id); if (!g) return;
+  openModal(`<h2>${T('עריכת יעד')}</h2>${goalForm('goalEdit', g).replace('<form ', `<form data-gid="${esc(g.id)}" `)}<div class="row" style="margin-top:14px"><button data-act="close">${T('ביטול')}</button></div>`);
+}
+const homeGoals = () => {
+  if (!(st.goals || []).length) return '';
+  const plan = MP.goalPlan(st, TODAY), top = plan.goals.filter(x => x.status !== 'done').slice(0, 3);
+  return `<section class="panel"><div class="ph"><h2>${T('יעדי חיסכון')}</h2><button class="sm" data-go="goals">${T('לכל היעדים')}</button></div>${top.length ? `<ul class="gl-l">${top.map(x => `<li><div class="goal-h"><b>${esc(x.g.name)}</b><span class="small num">${f0(x.g.saved)} / ${f0(x.g.target)}</span></div><div class="mt"><i style="width:${x.pct}%"></i></div><span class="small">${x.monthly ? T('{m} בחודש', { m: f0(x.monthly) }) + ' · ' : ''}${x.etaDate ? T('יושג בערך ב{m}', { m: mName(x.etaDate.slice(0, 7)) }) : T(GST[x.status][1])}</span></li>`).join('')}</ul>` : `<p class="small">${T('כל היעדים הושגו.')}</p>`}</section>`;
+};
+
 /* ---------- budget ---------- */
 function vBudget() {
   const ym = ui.ym, v = MP.budgetView(st, ym), b = st.settings.budgets || {}, g = +st.settings.goal || 0;
@@ -658,6 +717,7 @@ function loadDemo() {
   st.settings.fx = { USD: 3.74, EUR: 4.05 }; st.settings.buffer = 3000; st.settings.goal = 4000;
   st.settings.budgets = { 'מזון וסופר': 1800, 'אוכל בחוץ': 250, 'תחבורה ורכב': 600, 'קניות': 300 };
   for (const f of hh.files) { const an = MP.analyze(f.csv), r = MP.importRows(st, ids[f.acc], an, an.map, f.name, f.csv); st.accounts.find(x => x.id === ids[f.acc]).map = { ...an.map, names: an.names.join('|') }; saveRaw(r.imp.id, r.raw); }
+  st.goals = []; MP.addGoal(st, { name: T('חופשה משפחתית'), target: 12000, saved: 3500, date: MP.addMonths(TODAY, 7) }); MP.addGoal(st, { name: T('קרן חירום'), target: 30000, saved: 9000 });
   st.demo = true; save(); closeModal(); ui.view = 'home'; ui.ym = TODAY.slice(0, 7); render();
 }
 
@@ -685,6 +745,20 @@ document.addEventListener('click', e => {
   if (d.undoimp) {
     const i = st.imports.find(x => x.id === d.undoimp); if (!i || !armed(b, 'לחצו שוב לאישור')) return;
     st.txns = st.txns.filter(t => t.imp !== i.id); st.imports = st.imports.filter(x => x.id !== i.id); dropRaw(i.id); MP.reconcile(st); save(); render(); toast(T('הייבוא של "{f}" בוטל.', { f: i.file })); return;
+  }
+  if (d.gadd) {
+    const g = (st.goals || []).find(x => x.id === d.gadd), i = document.getElementById('gd-' + d.gadd), v = i ? parseFloat(i.value) : NaN;
+    if (!g) return; if (!(v > 0)) { if (i) i.focus(); return; }
+    g.saved = MP.round2(g.saved + v); save(); render();
+    toast(g.saved >= g.target ? T('היעד "{n}" הושג!', { n: g.name }) : T('נוספו {a} ל"{n}".', { a: f0(v), n: g.name }), T('ביטול'), () => { g.saved = Math.max(0, MP.round2(g.saved - v)); save(); render(); });
+    return;
+  }
+  if (d.gedit) { goalModal(d.gedit); return; }
+  if (d.gdel) {
+    const g = (st.goals || []).find(x => x.id === d.gdel); if (!g || !armed(b, 'לחצו שוב למחיקה')) return;
+    const at = st.goals.indexOf(g); st.goals.splice(at, 1); save(); render();
+    toast(T('היעד "{n}" נמחק.', { n: g.name }), T('ביטול'), () => { st.goals.splice(Math.min(at, st.goals.length), 0, g); save(); render(); });
+    return;
   }
   if (d.bsync) { syncConn(d.bsync); return; }
   if (d.bedit) { openConnect(d.bedit); return; }
@@ -764,6 +838,14 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; ui.focus = 'q'; render(); } });
 document.addEventListener('submit', e => {
+  if (e.target.id === 'goalNew' || e.target.id === 'goalEdit') {
+    e.preventDefault();
+    const F = new FormData(e.target), name = String(F.get('name') || '').trim(), target = parseFloat(F.get('target')), saved = parseFloat(F.get('saved')) || 0, date = String(F.get('date') || '');
+    if (!name || !(target > 0)) return;
+    if (e.target.id === 'goalNew') { MP.addGoal(st, { name, target, saved, date }); toast(T('היעד נוסף.')); }
+    else { const g = (st.goals || []).find(x => x.id === e.target.dataset.gid); if (!g) return; g.name = name.slice(0, 80); g.target = MP.round2(target); g.saved = Math.max(0, MP.round2(saved)); g.date = /^\d{4}-\d\d-\d\d$/.test(date) ? date : null; closeModal(); toast(T('היעד נשמר.')); }
+    save(); render(); return;
+  }
   if (e.target.id !== 'man') return; e.preventDefault();
   const F = new FormData(e.target), a = parseFloat(F.get('amount')), date = F.get('date');
   if (!(a > 0) || !/^\d{4}-\d\d-\d\d$/.test(date)) return;

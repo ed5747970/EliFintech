@@ -202,6 +202,19 @@ td.empty{color:var(--quiet);text-align:center;padding:24px}
 .empty-chart{padding:40px 0;text-align:center}
 .fdet{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .fdet summary{cursor:pointer;font-weight:600;color:var(--accent-ink)}
+/* savings goals */
+.goals{display:grid;gap:0}
+.goal{padding:16px 2px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.goal:last-child{border-bottom:0}
+.goal-h{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.goal-n{font-size:16px;font-weight:600}
+.goal-m{display:flex;justify-content:space-between;font-size:14px;color:var(--quiet)}.goal-m b{color:var(--ink);font-size:18px}
+.goal .mt{height:10px}
+.goal-p{margin:2px 0 0;font-size:14px}
+.goal-eta{margin:0;font-size:14px;font-weight:600;color:var(--accent-ink)}
+.goal .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.goal .dep input{width:8.5em;min-height:34px}
+.gl-l{list-style:none;margin:0;padding:0}.gl-l li{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}.gl-l li:last-child{border-bottom:0}
 .opl{list-style:none;margin:0 0 12px;padding:0}
 .opl li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center}
 .opl li b{font-weight:500;font-size:14px}
@@ -266,6 +279,7 @@ body.empty .pagehead{display:none}
     <button data-go="add"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><span data-t="ייבוא והוספה">ייבוא והוספה</span></button>
     <button data-go="review"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></svg><span data-t="לבדיקה">לבדיקה</span> <span class="cnt" id="rvc" hidden></span></button>
     <button data-go="ops"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M17 7.5C17 5.6 14.8 4.5 12 4.5S7 5.6 7 7.7c0 4.8 10 2.4 10 7.4 0 2.1-2.2 3.4-5 3.4s-5-1.2-5-3.1"/></svg><span data-t="הזדמנויות לחיסכון">הזדמנויות לחיסכון</span></button>
+    <button data-go="goals"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg><span data-t="יעדים">יעדים</span></button>
     <button data-go="budget"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg><span data-t="תקציב">תקציב</span></button>
     <button data-go="accounts"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span data-t="חשבונות">חשבונות</span></button>
     <button data-act="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span data-t="הגדרות">הגדרות</span></button>
@@ -278,7 +292,7 @@ body.empty .pagehead{display:none}
 <header class="pagehead"><h1 id="ptitle"></h1><p class="small" id="stat"></p></header>
 <div class="sbar" id="demo" hidden><span data-t="אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.">אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.</span><button class="link" data-act="clear-demo" data-t="יציאה מהדוגמה">יציאה מהדוגמה</button></div>
 <main id="view"></main>
-<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.6.1</p></footer>
+<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.7.0</p></footer>
 </div>
 </div>
 <div class="ov" id="ov" hidden><div class="md" role="dialog" aria-modal="true" id="md"></div></div>

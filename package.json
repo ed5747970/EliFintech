@@ -1,7 +1,7 @@
 {
   "name": "money-plan",
   "productName": "Money Plan",
-  "version": "2.6.1",
+  "version": "2.7.0",
   "description": "ניהול כסף וחיסכון למשקי בית בישראל: תזרים, תחזית, סכום פנוי והזדמנויות חיסכון.",
   "main": "main.js",
   "author": "Elisar",
