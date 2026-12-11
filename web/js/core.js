@@ -145,7 +145,7 @@ MP.ACC_TYPES = { bank: 'חשבון עו"ש', card: 'כרטיס אשראי', cash
 const LIQUID = ['bank', 'cash'];
 const ASSET = ['bank', 'cash', 'savings', 'invest', 'property'];
 const DEBT = ['loan', 'mortgage'];
-MP.newState = () => ({ v: 2, settings: { cur: 'ILS', fx: { USD: 0, EUR: 0 }, buffer: 0, goal: 0, budgets: {} }, accounts: [], txns: [], imports: [], plans: [], rules: {}, actions: {}, deletedFps: [], conns: [] });
+MP.newState = () => ({ v: 2, settings: { cur: 'ILS', fx: { USD: 0, EUR: 0 }, buffer: 0, goal: 0, budgets: {} }, accounts: [], txns: [], imports: [], plans: [], rules: {}, actions: {}, deletedFps: [], conns: [], goals: [] });
 MP.addAccount = function (st, a) {
   const acc = { id: a.id || 'a' + newId(), name: a.name || 'חשבון', type: a.type || 'bank', cur: a.cur || 'ILS', balance: a.balance ?? null, balAsOf: a.balAsOf || null, balSrc: a.balSrc || null, billingDay: a.billingDay || null, payFrom: a.payFrom || null, last4: a.last4 || '' };
   st.accounts.push(acc); return acc;
@@ -774,6 +774,64 @@ MP.fxParse = function (src, j) {
   return r;
 };
 
+/* ---------- savings goals ----------
+   A goal is something the household is saving for: { id, name, target, saved, date (optional), created }.
+   The plan compares what each goal needs per month with what the household usually keeps at the end of a month
+   (average of income minus expenses over the last 3 full months that have data). Goals with a date are planned
+   first, earliest date first; goals without a date share what is left over. */
+MP.addGoal = function (st, g) {
+  const x = { id: 'g' + newId(), name: String(g.name || '').trim().slice(0, 80) || 'יעד', target: Math.abs(round2(+g.target || 0)), saved: Math.max(0, round2(+g.saved || 0)), date: /^\d{4}-\d\d-\d\d$/.test(g.date || '') ? g.date : null, created: g.created || new Date().toISOString() };
+  if (!(x.target > 0)) return null;
+  st.goals = st.goals || []; st.goals.push(x); return x;
+};
+/* whole months of saving left until a date: Dec 11 -> Jun 1 is 5, anything later this month is 1 */
+const ceilM = x => Math.ceil(x - 1e-3); /* 30.00007 months of rounded money is 30 months */
+const monthsLeft = (today, date) => Math.max(1, (+date.slice(0, 4) - +today.slice(0, 4)) * 12 + (+date.slice(5, 7) - +today.slice(5, 7)) - (+date.slice(8, 10) < +today.slice(8, 10) ? 1 : 0));
+MP.monthsLeft = monthsLeft;
+/* what the household usually keeps per month: average (income - expenses) of the last 3 full months with data */
+MP.saveCapacity = function (st, today) {
+  const ym = ymOf(today), months = [];
+  for (let k = 1; k <= 12 && months.length < 3; k++) { const m = addM(ym, -k), v = MP.budgetView(st, m); if (v.inc || v.exp) months.push({ ym: m, net: v.net, inc: v.inc, exp: v.exp }); }
+  if (!months.length) return { value: null, months };
+  return { value: round2(Math.max(0, sum(months, m => m.net) / months.length)), avg: round2(sum(months, m => m.net) / months.length), months };
+};
+MP.goalPlan = function (st, today) {
+  const cap = MP.saveCapacity(st, today), C = cap.value;
+  const goals = (st.goals || []).map(g => {
+    const remaining = round2(Math.max(0, g.target - g.saved)), pct = g.target > 0 ? Math.min(100, Math.round(g.saved / g.target * 100)) : 0;
+    return { g, remaining, pct, monthly: null, months: null, status: remaining <= 0 ? 'done' : 'open', eta: null, affordable: null, newDate: null };
+  });
+  const open = goals.filter(x => x.status === 'open');
+  const dated = open.filter(x => x.g.date).sort((a, b) => a.g.date.localeCompare(b.g.date) || a.g.id.localeCompare(b.g.id));
+  const undated = open.filter(x => !x.g.date);
+  let used = 0;
+  for (const x of dated) {
+    if (x.g.date <= today) { x.status = 'late'; x.months = 0; x.monthly = x.remaining; }
+    else { x.months = monthsLeft(today, x.g.date); x.monthly = round2(x.remaining / x.months); }
+    if (C === null) { if (x.status !== 'late') x.status = 'nodata'; used += x.monthly; continue; }
+    const free = Math.max(0, C - used); x.affordable = round2(Math.min(free, x.monthly));
+    if (x.status !== 'late') x.status = used + x.monthly <= C * .85 ? 'ok' : used + x.monthly <= C ? 'tight' : 'over';
+    if ((x.status === 'over' || x.status === 'late') && free > 0) x.newDate = addMonths(today, ceilM(x.remaining / free));
+    used += x.monthly;
+  }
+  const needDated = round2(sum(dated, x => x.monthly));
+  const left = C === null ? null : round2(Math.max(0, C - needDated));
+  for (const x of undated) {
+    x.status = 'nodate';
+    if (left) { x.monthly = round2(left / undated.length); x.months = ceilM(x.remaining / x.monthly); x.eta = addMonths(today, x.months); }
+  }
+  /* how fast each goal comes true if the plan is kept, and the fastest it could be if all of the monthly leftover went to it */
+  for (const x of open) {
+    if (x.status === 'ok' || x.status === 'tight' || x.status === 'nodata') { x.etaMonths = x.months; x.etaDate = x.g.date; }
+    else if (x.newDate) { x.etaMonths = monthsLeft(today, x.newDate); x.etaDate = x.newDate; }
+    else if (x.eta) { x.etaMonths = x.months; x.etaDate = x.eta; }
+    else { x.etaMonths = null; x.etaDate = null; }
+    x.fastMonths = C ? ceilM(x.remaining / C) : null;
+  }
+  const total = round2(sum(open, x => x.monthly || 0));
+  return { capacity: cap, goals, needDated, left, total, gap: C === null ? null : round2(Math.max(0, needDated - C)), saved: round2(sum(goals, x => x.g.saved)), target: round2(sum(goals, x => x.g.target)) };
+};
+
 /* ---------- untrusted saved data (backup files, old saves) ----------
    A backup file can come from anywhere, so nothing in it is trusted: every field is rebuilt from a fixed list,
    ids may only hold letters, digits and - _ . #, numbers must be real numbers, dates must look like dates.
@@ -847,6 +905,11 @@ MP.sanitize = function (raw) {
   if (isObj(raw.rules)) for (const [k, v] of Object.entries(raw.rules)) if (KEY(k) && typeof v === 'string') st.rules[k] = STR(v, 80);
   if (isObj(raw.actions)) for (const [k, v] of Object.entries(raw.actions)) if (KEY(k) && isObj(v) && WORD(v.status)) st.actions[k] = { status: v.status, at: DATE(v.at) || '2026-01-01', claimed: NUM(v.claimed) || 0, before: NUM(v.before) || 0 };
   st.deletedFps = (Array.isArray(raw.deletedFps) ? raw.deletedFps : []).map(ID).filter(Boolean);
+
+  for (const g of arr(raw.goals)) {
+    const id = ID(g.id), target = NUM(g.target); if (!id || st.goals.some(x => x.id === id) || !(target > 0) || st.goals.length >= 100) continue;
+    st.goals.push({ id, name: STR(g.name, 80) || 'יעד', target: round2(target), saved: Math.max(0, round2(NUM(g.saved) || 0)), date: DATE(g.date), created: TIME(g.created) || '2026-01-01T00:00:00Z' });
+  }
 
   for (const c of arr(raw.conns)) {
     const id = ID(c.id); if (!id || !MP.BANKS[c.company] || st.conns.some(x => x.id === id)) continue;
