@@ -29,7 +29,7 @@ a{color:var(--accent)}
 .small{font-size:13px;color:var(--quiet)}
 /* app shell: sidebar + content */
 .app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
-.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;padding:22px 14px;background:var(--win);border-inline-end:1px solid var(--line)}
+.side{position:sticky;top:0;height:100vh;overflow-y:auto;display:flex;flex-direction:column;gap:18px;padding:22px 14px;background:var(--win);border-inline-end:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:10px;padding:0 8px}
 .wmk{height:44px;width:auto;display:block;color:var(--ink);direction:ltr}.wmk .a{fill:url(#wgd)}
 nav.tabs{display:flex;flex-direction:column;gap:2px}
@@ -41,6 +41,16 @@ nav.tabs .cnt{margin-inline-start:auto;min-width:1.6em;border-radius:999px;backg
 .sidecta{margin-top:auto;display:grid;gap:6px}.sidecta:not(:has(>:not([hidden]))){display:none}
 .sidecta>*{width:100%;justify-content:center}#instBtn,#dlBtn{background:var(--accent-soft);border-color:transparent;color:var(--accent-ink);font-weight:600}
 .langb{margin-top:auto;border-top:1px solid var(--line);border-radius:0;padding-top:12px;min-height:48px}
+/* live exchange rates in the side bar (a scrolling strip under the tabs on small screens) */
+.fx{border-top:1px solid var(--line);padding:12px 8px 0;display:grid;gap:8px}
+.fx-h{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600;color:var(--quiet)}
+.fx-r{min-height:28px;width:28px;padding:0;border:0;background:none;color:var(--quiet);border-radius:8px}.fx-r .ic{width:16px;height:16px;flex-basis:16px}
+.fx-r:hover{background:var(--chrome);color:var(--ink)}.fx-r.spin .ic{animation:fxs .9s linear infinite}
+@keyframes fxs{to{transform:rotate(360deg)}}
+.fx-g{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 8px;align-items:baseline;font-size:13.5px;direction:ltr}
+.fx-row{display:contents}.fx-k{color:var(--quiet);white-space:nowrap}.fx-v{font-weight:600;white-space:nowrap;color:var(--ink);text-align:start}
+.fx-c{font-size:11.5px;color:var(--quiet);white-space:nowrap;text-align:right}
+.fx-s{font-size:11.5px;line-height:1.4;color:var(--quiet)}.fx-s.fx-off{color:var(--warn)}
 .content{display:flex;flex-direction:column;min-width:0}
 .pagehead{padding:26px max(18px,3vw) 0;max-width:1240px;width:100%}
 .pagehead .small{margin-top:2px}
@@ -219,13 +229,16 @@ body.empty .pagehead{display:none}
 @media(max-width:1100px){.mets{grid-template-columns:repeat(2,minmax(0,1fr))}.mets .met:nth-child(3){border-inline-start:0}.mets .met:nth-child(n+3){border-top:1px solid var(--line)}.dgrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){
   .app{grid-template-columns:minmax(0,1fr)}
-  .side{position:sticky;top:0;z-index:15;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 14px 8px;border-inline-end:0;border-bottom:1px solid var(--line)}
+  .side{position:sticky;top:0;z-index:15;height:auto;overflow:visible;flex-direction:row;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 14px 8px;border-inline-end:0;border-bottom:1px solid var(--line)}
   .brand{padding:0;flex:1}.wmk{height:36px}
   .langb{margin:0;width:auto;border:1px solid var(--grid);border-radius:10px;padding:0 10px;min-height:36px;order:2}
   nav.tabs{order:3;width:100%;flex-direction:row;overflow-x:auto;scrollbar-width:none;margin:0 -4px}
   nav.tabs::-webkit-scrollbar{display:none}
   nav.tabs button{width:auto;flex:0 0 auto;min-height:36px;padding:0 10px;gap:6px}
   nav.tabs .ic{width:17px;height:17px;flex-basis:17px}
+  .fx{order:4;width:100%;direction:ltr;display:flex;align-items:center;gap:6px 12px;padding:6px 0 0;overflow-x:auto;scrollbar-width:none}.fx::-webkit-scrollbar{display:none}
+  .fx-h{order:2;flex:0 0 auto}.fx-h>span{display:none}.fx-g{display:flex;gap:12px;flex:0 0 auto;font-size:13px}.fx-row{display:inline-flex;gap:4px;align-items:baseline}
+  .fx-g .fx-c{display:none}[dir=rtl] .fx-s{direction:rtl}.fx-s{order:3;flex:0 0 auto;white-space:nowrap}
   .land{grid-template-columns:minmax(0,1fr);gap:28px;min-height:0}
   .hero{grid-template-columns:minmax(0,1fr)}
   .hero-facts{grid-template-columns:1fr 1fr;padding:14px 0 0;border:0;border-top:1px solid rgba(255,255,255,.16)}
@@ -256,6 +269,7 @@ body.empty .pagehead{display:none}
     <button data-go="accounts"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span data-t="חשבונות">חשבונות</span></button>
     <button data-act="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span data-t="הגדרות">הגדרות</span></button>
   </nav>
+  <section class="fx" id="fx" aria-live="polite" aria-label="שערי מטבע"></section>
   <div class="sidecta"><button data-act="install" id="instBtn" hidden data-t="התקנה">התקנה</button><a id="dlBtn" class="btn" hidden href="https://github.com/ed5747970/EliFintech/releases/latest" target="_blank" rel="noopener" data-t="הורדה ל-Windows">הורדה ל-Windows</a></div>
   <button class="langb" data-act="lang" id="langBtn" lang="en"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18"/></svg><span id="langTxt">English</span></button>
 </aside>
@@ -263,7 +277,7 @@ body.empty .pagehead{display:none}
 <header class="pagehead"><h1 id="ptitle"></h1><p class="small" id="stat"></p></header>
 <div class="sbar" id="demo" hidden><span data-t="אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.">אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.</span><button class="link" data-act="clear-demo" data-t="יציאה מהדוגמה">יציאה מהדוגמה</button></div>
 <main id="view"></main>
-<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.5</p></footer>
+<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.6</p></footer>
 </div>
 </div>
 <div class="ov" id="ov" hidden><div class="md" role="dialog" aria-modal="true" id="md"></div></div>

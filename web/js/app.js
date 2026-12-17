@@ -94,6 +94,45 @@ const closeModal = () => { $('#ov').hidden = true; $('#md').innerHTML = ''; };
 $('#ov').addEventListener('click', e => { if (e.target.id === 'ov') closeModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#ov').hidden) closeModal(); });
 
+/* ---------- live exchange rates: always shown in the side bar ----------
+   Official Bank of Israel rate first; if it can't be reached, the European Central Bank rate, then open.er-api.com.
+   The last rate is kept, so it is still shown (with its date) when there is no connection. */
+const FXK = LK + 'fx', FX_EVERY = 30 * 60 * 1000;
+const fx = { last: null, busy: false, err: false };
+try { fx.last = JSON.parse(localStorage.getItem(FXK)) || null; } catch (e) { }
+async function fxGet(src) {
+  if (window.moneyplanFx) return window.moneyplanFx.get(src);
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
+  try { const r = await fetch(MP.FX_SOURCES[src], { cache: 'no-store', signal: ac.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+  finally { clearTimeout(tm); }
+}
+async function fxRefresh() {
+  if (fx.busy) return; fx.busy = true; fx.err = false; fxRender();
+  let got = null;
+  for (const src of ['boi', 'ecb', 'erapi']) { try { got = MP.fxParse(src, await fxGet(src)); } catch (e) { got = null; } if (got) break; }
+  fx.busy = false;
+  if (got) { got.at = Date.now(); fx.last = got; try { localStorage.setItem(FXK, JSON.stringify(got)); } catch (e) { } } else fx.err = true;
+  fxRender();
+}
+const fxDue = () => !fx.last || !(Date.now() - fx.last.at < FX_EVERY);
+const FX_SRC = { boi: 'שער יציג של בנק ישראל', ecb: 'שער הבנק המרכזי האירופי', erapi: 'שער מ-open.er-api.com' };
+const fxDate = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString(LOC, { day: 'numeric', month: 'numeric', year: 'numeric' }); };
+const fxTime = ms => new Date(ms).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' });
+function fxRender() {
+  const el = $('#fx'); if (!el) return; el.setAttribute('aria-label', T('שערי מטבע'));
+  const L0 = fx.last, n = (v, d) => v.toLocaleString(LOC, { minimumFractionDigits: d, maximumFractionDigits: d });
+  const chg = c => { const v = L0 && L0.chg && L0.chg[c]; return typeof v === 'number' && Math.abs(v) >= 0.005 ? `<span class="fx-c" title="${esc(T('שינוי מהשער הקודם'))}" dir="ltr">${v > 0 ? '▲' : '▼'}${n(Math.abs(v), 2)}%</span>` : '<span class="fx-c"></span>'; };
+  const row = (k, v, c) => `<span class="fx-row"><span class="fx-k" dir="ltr">${k} =</span><b class="fx-v num" dir="ltr">${v}</b>${c || '<span class="fx-c"></span>'}</span>`;
+  const body = L0 ? `<div class="fx-g">${row('1 $', n(L0.USD, 3) + ' ₪', chg('USD'))}${row('1 ₪', n(1 / L0.USD, 4) + ' $')}${row('1 €', n(L0.EUR, 3) + ' ₪', chg('EUR'))}${row('1 ₪', n(1 / L0.EUR, 4) + ' €')}</div>` : '';
+  const note = fx.busy && !L0 ? T('טוען שערים…')
+    : fx.err && !L0 ? T('לא הצלחנו לטעון שערים. בדקו את החיבור לאינטרנט.')
+    : fx.err ? T('אין חיבור. מוצג השער האחרון ({d})', { d: fxDate(L0.date || L0.at) })
+    : L0 ? `${T(FX_SRC[L0.src] || '')} · ${fxDate(L0.date || L0.at)}` : '';
+  el.innerHTML = `<div class="fx-h"><span>${T('שערי מטבע')}</span><button type="button" class="fx-r${fx.busy ? ' spin' : ''}" data-act="fx-refresh" aria-label="${esc(T('רענון השערים'))}" title="${esc(L0 ? T('נבדק לאחרונה ב-{t}. לחצו לרענון.', { t: fxTime(L0.at) }) : T('רענון השערים'))}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button></div>${body}<p class="fx-s${fx.err ? ' fx-off' : ''}">${esc(note)}</p>`;
+}
+/* settings: the current main-currency rate for each other currency, from the live shekel rates */
+const fxForSettings = (cur, c) => { const L0 = fx.last; if (!L0) return 0; const ils = k => k === 'ILS' ? 1 : L0[k]; return ils(c) > 0 && ils(cur) > 0 ? +(ils(c) / ils(cur)).toPrecision(5) : 0; };
+
 /* ---------- render ---------- */
 function render() {
   TODAY = localToday(); setFmt();
@@ -102,11 +141,11 @@ function render() {
   $('#demo').hidden = !st.demo;
   $('#stat').textContent = T('סכומים ב{cur} · היום {d}', { cur: T(CURS[st.settings.cur] || st.settings.cur), d: dHe(TODAY) });
   $('#foot').textContent = window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
-  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.5' });
+  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.6' });
   const cur = $(`#tabs [data-go="${ui.view}"] [data-t]`); $('#ptitle').textContent = !st.accounts.length && ui.view === 'home' ? T('ברוכים הבאים') : cur ? cur.textContent : '';
   $('#foot').hidden = !st.accounts.length && ui.view === 'home'; document.body.classList.toggle('empty', !st.accounts.length);
   const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, budget: vBudget, accounts: vAccounts }[ui.view] || vHome;
-  WI = 0; $('#view').innerHTML = V();
+  WI = 0; $('#view').innerHTML = V(); fxRender();
   if (ui.focus) { const el = document.getElementById(ui.focus); if (el) { el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); } ui.focus = null; }
 }
 const go = v => { ui.view = v; render(); window.scrollTo(0, 0); };
@@ -581,7 +620,7 @@ function openSettings() {
     <label>${T('מטבע ראשי לסיכומים')}<select id="sCur">${curOpts(s.cur)}</select></label>
     ${Object.keys(CURS).filter(c => c !== s.cur).map(c => `<label>${T('שער: 1 {c} = ? {m}', { c, m: s.cur })}<input type="number" min="0" step="any" data-fx="${c}" value="${s.fx[c] || ''}" placeholder="${T('למשל 3.70')}"></label>`).join('')}
     <label>${T('כרית ביטחון בעו"ש')}<input id="sBuf" type="number" min="0" step="any" value="${s.buffer || ''}" placeholder="0"></label></div>
-    <p class="small" style="margin-top:6px">${T('שער ההמרה משמש רק לתנועות שנרשמו במטבע אחר.')} <a href="https://www.boi.org.il/roles/markets/exchangerates/" target="_blank" rel="noopener">${T('שערים יציגים של בנק ישראל')}</a>. ${T('כרית הביטחון היא הסכום שתמיד יישאר בעו"ש, והיא מורדת מהסכום הפנוי להקצאה.')}</p>
+    <p class="small" style="margin-top:6px">${T('שער ההמרה משמש רק לתנועות שנרשמו במטבע אחר.')} <a href="https://www.boi.org.il/roles/markets/exchangerates/" target="_blank" rel="noopener">${T('שערים יציגים של בנק ישראל')}</a>. ${fx.last ? `<button type="button" class="link" data-act="fx-fill">${T('מילוי לפי השערים העדכניים')}</button>. ` : ''}${T('כרית הביטחון היא הסכום שתמיד יישאר בעו"ש, והיא מורדת מהסכום הפנוי להקצאה.')}</p>
     <div class="row" style="margin-top:12px"><button class="pri" data-act="save-settings">${T('שמירה')}</button><button data-act="close">${T('סגירה')}</button></div>
     <div class="sect"><b>${T('גיבוי והעברה')}</b><p class="small">${T('הנתונים נשמרים רק במכשיר הזה. קובץ גיבוי מאפשר להעביר אותם למחשב אחר, לדפדפן אחר, או בין האתר לתוכנה.')}</p>
       <div class="row" style="margin-top:8px"><button data-act="backup">${T('שמירת גיבוי')}</button><label class="btn" style="color:var(--ink)">${T('טעינת גיבוי')}<input id="bload" type="file" accept=".json,application/json" hidden></label></div></div>
@@ -659,6 +698,8 @@ document.addEventListener('click', e => {
   }
   switch (d.act) {
     case 'settings': openSettings(); break;
+    case 'fx-refresh': fxRefresh(); break;
+    case 'fx-fill': for (const i of $$('[data-fx]')) { const v = fxForSettings($('#sCur').value, i.dataset.fx); if (v > 0) i.value = v; } break;
     case 'lang': setLang(MP.lang === 'en' ? 'he' : 'en'); MP.reconcile(st); render(); break;
     case 'evall': ui.evAll = !ui.evAll; render(); break;
     case 'rng': ui.range = +d.n === 90 ? 90 : 30; render(); break;
@@ -732,6 +773,10 @@ document.addEventListener('drop', e => { const z = e.target.closest && e.target.
 
 let startLang = 'he'; try { startLang = localStorage.getItem(LK + 'lang') || ((navigator.language || '').startsWith('he') ? 'he' : 'he'); } catch (e) { }
 setLang(startLang); load(); render(); refreshBank();
+if (fxDue()) fxRefresh();
+setInterval(() => { if (!document.hidden) fxRefresh(); }, FX_EVERY);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && fxDue()) fxRefresh(); });
+window.addEventListener('online', () => fxRefresh());
 /* website only: install as an app, and a link to the Windows program (which can also sync banks) */
 let instEvt = null;
 if (!window.moneyplanDesktop) {

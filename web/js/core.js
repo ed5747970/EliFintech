@@ -744,6 +744,36 @@ MP.markAction = function (st, id, status, today, o) {
 
 /* ---------- migration from version 1 (one list of entries per month) ---------- */
 const V1CAT = { 'Housing': 'דיור', 'Groceries': 'מזון וסופר', 'Eating out': 'אוכל בחוץ', 'Transport': 'תחבורה ורכב', 'Bills & utilities': 'חשבונות ותקשורת', 'Health & fitness': 'בריאות', 'Debt payments': 'משכנתא והלוואות', 'Subscriptions': 'מנויים', 'Shopping': 'קניות', 'Entertainment': 'פנאי ונופש', 'Other': 'אחר', 'Salary': 'משכורת', 'Side income': 'הכנסה אחרת', 'Other income': 'הכנסה אחרת' };
+/* ---------- live exchange rates (NIS against US dollar and euro) ----------
+   Turns the answer of a public rates service into { USD, EUR } = shekels for 1 unit, plus the daily change in % (when given),
+   the date of the rate and the source. Returns null when the answer is not usable, so the page can try the next source. */
+MP.FX_SOURCES = {
+  boi: 'https://boi.org.il/PublicApi/GetExchangeRates?asJson=true',
+  ecb: 'https://api.frankfurter.dev/v1/latest?base=EUR&symbols=ILS,USD',
+  erapi: 'https://open.er-api.com/v6/latest/ILS'
+};
+MP.fxParse = function (src, j) {
+  const ok = x => typeof x === 'number' && isFinite(x) && x > 0.5 && x < 50, r = { src, chg: {} };
+  try {
+    if (src === 'boi') {
+      for (const e of j.exchangeRates || []) if (e.key === 'USD' || e.key === 'EUR') {
+        r[e.key] = +e.currentExchangeRate / (+e.unit || 1);
+        if (isFinite(+e.currentChange)) r.chg[e.key] = +e.currentChange;
+        if (e.lastUpdate && (!r.date || e.lastUpdate > r.date)) r.date = String(e.lastUpdate);
+      }
+    } else if (src === 'ecb') {
+      r.EUR = +j.rates.ILS; r.USD = j.rates.USD > 0 ? +j.rates.ILS / +j.rates.USD : NaN; r.date = String(j.date || '');
+    } else if (src === 'erapi') {
+      if (j.result && j.result !== 'success') return null;
+      r.USD = 1 / +j.rates.USD; r.EUR = 1 / +j.rates.EUR;
+      r.date = j.time_last_update_unix ? new Date(j.time_last_update_unix * 1000).toISOString() : String(j.time_last_update_utc || '');
+    } else return null;
+  } catch (e) { return null; }
+  if (!ok(r.USD) || !ok(r.EUR)) return null;
+  r.USD = +r.USD.toPrecision(6); r.EUR = +r.EUR.toPrecision(6);
+  return r;
+};
+
 MP.migrateV1 = function (data) {
   const st = MP.newState(), s = data.settings || {};
   st.settings.cur = ['ILS', 'USD', 'EUR'].includes(s.cur) ? s.cur : 'ILS';

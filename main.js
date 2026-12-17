@@ -1,8 +1,18 @@
 // Money Plan desktop: opens the same page as the website in its own window.
 // Data is kept in the app's own folder on this computer (%APPDATA%\Money Plan).
-const { app, BrowserWindow, shell, Menu } = require('electron');
+const { app, BrowserWindow, shell, Menu, ipcMain, net } = require('electron');
 const path = require('path');
 const bank = require('./bank/desktop');
+const { FX_SOURCES } = require('./web/js/core.js');
+
+/* exchange rates: fetched here, not in the page, so the bank's site does not need to allow the page's origin.
+   Only the fixed addresses in core.js can be asked for. */
+ipcMain.handle('fx:get', async (e, src) => {
+  const url = FX_SOURCES[src]; if (!url) throw new Error('unknown source');
+  const r = await net.fetch(url, { signal: AbortSignal.timeout(12000), headers: { Accept: 'application/json' } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+});
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
