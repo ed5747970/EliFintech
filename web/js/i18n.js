@@ -1,6 +1,7 @@
 /* Money Plan: English text. Key = the Hebrew text shown in the app (see MP.T in core.js). */
 (function (root) {
   var MP_EN = {
+  "תכנון פיננסי": "Financial planning",
   "חודש אחד": "1 month",
   "על מה חוסכים?": "What are you saving for?",
   "למשל: חופשה משפחתית": "e.g. family vacation",
