@@ -2,6 +2,8 @@
    Every visible text goes through T('Hebrew text', {params}); English comes from js/i18n.js. */
 (function () {
 'use strict';
+/* the app must not run inside another site's frame (clickjacking): GitHub Pages can't send frame-ancestors */
+if (window.top !== window.self) { document.documentElement.hidden = true; try { window.top.location.href = window.location.href; } catch (e) { } return; }
 const MP = window.MP, T = MP.T;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,14 +32,14 @@ const L = c => T(c);
 function load() {
   try {
     const raw = localStorage.getItem(LK + 'v2');
-    if (raw) { st = Object.assign(MP.newState(), JSON.parse(raw)); MP.reconcile(st); return; }
+    if (raw) { st = MP.sanitize(JSON.parse(raw)); MP.reconcile(st); return; }
   } catch (e) { console.error(e); }
   try {
     const s1 = localStorage.getItem(LK + 'settings');
     if (s1) {
       const data = {};
       for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && /^moneyplan:(settings|m-\d{4}-\d\d)$/.test(k)) data[k.slice(LK.length)] = JSON.parse(localStorage.getItem(k)); }
-      st = MP.migrateV1(data); save(); setTimeout(() => toast(T('הנתונים מהגרסה הקודמת הועברו לחשבון "רשומות מגרסה קודמת".')), 300); return;
+      st = MP.sanitize(MP.migrateV1(data)); MP.reconcile(st); save(); setTimeout(() => toast(T('הנתונים מהגרסה הקודמת הועברו לחשבון "רשומות מגרסה קודמת".')), 300); return;
     }
   } catch (e) { console.error(e); }
   st = MP.newState();
@@ -141,7 +143,7 @@ function render() {
   $('#demo').hidden = !st.demo;
   $('#stat').textContent = T('סכומים ב{cur} · היום {d}', { cur: T(CURS[st.settings.cur] || st.settings.cur), d: dHe(TODAY) });
   $('#foot').textContent = window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
-  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.6' });
+  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.6.1' });
   const cur = $(`#tabs [data-go="${ui.view}"] [data-t]`); $('#ptitle').textContent = !st.accounts.length && ui.view === 'home' ? T('ברוכים הבאים') : cur ? cur.textContent : '';
   $('#foot').hidden = !st.accounts.length && ui.view === 'home'; document.body.classList.toggle('empty', !st.accounts.length);
   const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, budget: vBudget, accounts: vAccounts }[ui.view] || vHome;
@@ -320,7 +322,7 @@ function vTx() {
   if (q) lines = lines.filter(l => (l.desc + ' ' + (l.cat || '') + ' ' + L(l.cat || '') + ' ' + (l.t && l.t.details || '')).toLowerCase().includes(q));
   const ctrl = `<div class="row" style="justify-content:space-between;margin-bottom:12px">${mnav(ym)}
     <div class="seg" role="group" aria-label="${T('תצוגה')}"><button data-mode="budget" aria-pressed="${ui.txMode === 'budget'}">${T('תצוגת תקציב')}</button><button data-mode="cash" aria-pressed="${ui.txMode === 'cash'}">${T('תצוגת תזרים')}</button></div>
-    <label style="flex:0 1 13em"><span class="sr">${T('חשבון')}</span><select id="accF"><option value="">${T('כל החשבונות')}</option>${st.accounts.map(a => `<option value="${a.id}"${a.id === ui.accF ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+    <label style="flex:0 1 13em"><span class="sr">${T('חשבון')}</span><select id="accF"><option value="">${T('כל החשבונות')}</option>${st.accounts.map(a => `<option value="${esc(a.id)}"${a.id === ui.accF ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
     <label style="flex:0 1 14em"><span class="sr">${T('חיפוש')}</span><input id="q" type="search" placeholder="${T('חיפוש תנועות')}" value="${esc(ui.q)}"></label></div>`;
   return win(T('תנועות'), ctrl + head + `<div class="scroll"><table class="stack"><thead><tr><th>${T('תאריך')}</th><th>${T('תיאור')}</th><th>${T('חשבון')}</th><th>${T('קטגוריה')}</th><th class="num">${T('סכום')}</th><th></th></tr></thead><tbody>${lines.map(l => txRow(l, { budget: ui.txMode === 'budget', cash: ui.txMode === 'cash' })).join('') || `<tr><td colspan="6" class="empty">${q ? T('אין תוצאות.') : T('אין תנועות בחודש הזה.')}</td></tr>`}</tbody></table></div>`, T('{n} שורות', { n: lines.length }));
 }
@@ -340,7 +342,7 @@ function billModal(id) {
 /* ---------- import and manual entry ---------- */
 const typeName = k => L(MP.ACC_TYPES[k]);
 function vAdd() {
-  const accOpts = sel => st.accounts.map(a => `<option value="${a.id}"${a.id === sel ? ' selected' : ''}>${esc(a.name)} (${typeName(a.type)})</option>`).join('');
+  const accOpts = sel => st.accounts.map(a => `<option value="${esc(a.id)}"${a.id === sel ? ' selected' : ''}>${esc(a.name)} (${typeName(a.type)})</option>`).join('');
   let imp;
   if (!ui.imp) imp = `<label class="drop" id="drop"><input id="file" type="file" accept=".csv,.tsv,.txt,text/csv"><b>${T('בחרו קובץ CSV')}</b><span class="small">${T('או גררו אותו לכאן. רוב הבנקים וחברות האשראי מאפשרים להוריד את התנועות כקובץ. אם הורדתם קובץ Excel, פתחו אותו ושמרו בשם בפורמט CSV.')}</span></label>`;
   if (!ui.imp) { if (BANK) imp += `<p class="small" style="margin-top:8px">${T('אפשר גם לחבר את הבנק או כרטיס האשראי, והתנועות יורדות לבד.')} <button class="sm" data-go="accounts">${T('חיבור אוטומטי לבנק')}</button></p>`; }
@@ -393,7 +395,7 @@ function vAdd() {
       <label class="ck"><input name="rec" type="checkbox">${T('חוזר כל חודש')}</label>
       <button class="pri" type="submit">${T('הוספה')}</button>
     </form><p class="small" style="margin-top:8px">${T('בקנייה בתשלומים הזינו את הסכום המלא. התקציב יראה אותה פעם אחת, והתזרים יפרוס את התשלומים. כשהפירוט מחברת האשראי ייובא, התשלומים יותאמו לקנייה הזו.')}</p>` : `<p class="small">${T('הוסיפו קודם חשבון (או ייבאו קובץ ותצרו חשבון תוך כדי).')}</p>`;
-  const hist = st.imports.slice().reverse().map(i => `<tr><td class="num">${dHe(i.at.slice(0, 10))}</td><td>${esc(i.file)}</td><td>${esc(accName(i.acc))}</td><td class="num">${i.added}</td><td class="num">${i.dup}</td><td class="num">${i.errors}</td><td><button class="sm" data-undoimp="${esc(i.id)}">${T('ביטול ייבוא')}</button></td></tr>`).join('');
+  const hist = st.imports.slice().reverse().map(i => `<tr><td class="num">${dHe(i.at.slice(0, 10))}</td><td>${esc(i.file)}</td><td>${esc(accName(i.acc))}</td><td class="num">${+i.added || 0}</td><td class="num">${+i.dup || 0}</td><td class="num">${+i.errors || 0}</td><td><button class="sm" data-undoimp="${esc(i.id)}">${T('ביטול ייבוא')}</button></td></tr>`).join('');
   return `<div class="stack16">${rep}<div class="grid2">${win(T('ייבוא קובץ תנועות'), imp)}${win(T('הוספה ידנית'), manual)}</div>
     ${hist ? win(T('ייבואים קודמים'), `<div class="scroll"><table><thead><tr><th>${T('תאריך')}</th><th>${T('קובץ')}</th><th>${T('חשבון')}</th><th class="num">${T('נוספו')}</th><th class="num">${T('כפולות')}</th><th class="num">${T('שגיאות')}</th><th></th></tr></thead><tbody>${hist}</tbody></table></div><p class="small" style="margin-top:6px">${T('"ביטול ייבוא" מוחק את השורות שהקובץ הוסיף, כדי שתוכלו לייבא אותו שוב עם התאמה אחרת.')}</p>`) : ''}</div>`;
 }
@@ -428,11 +430,11 @@ function vReview() {
   const other = id => st.txns.find(t => t.id === id);
   const line = t => `${esc(t.desc)} · ${dHe(t.date)} · ${esc(fc(Math.abs(t.amount), t.cur))} · ${esc(accName(t.acc))}`;
   const card = (t, title, body, acts) => `<div class="finding"><div class="dot" style="background:var(--warn)"></div><div class="body"><b>${title}</b><div class="small">${line(t)}</div><div class="small" style="margin-top:4px">${body}</div><div class="acts">${acts}</div></div></div>`;
-  const btn = (t, type, val, label) => `<button class="sm" data-res="${t.id}|${type}|${val}">${T(label)}</button>`;
+  const btn = (t, type, val, label) => `<button class="sm" data-res="${esc(t.id)}|${type}|${val}">${T(label)}</button>`;
   const html = items.map(t => {
     const r = t.review;
     if (r.type === 'dup') { const o = other(r.other); return card(t, T('ייתכן שזו כפילות'), T('נראית כמו תנועה שכבר קיימת: {o}. עד שתחליטו, שתיהן נספרות.', { o: o ? line(o) : '' }), btn(t, 'dup', 'delete', 'זו כפילות, מחק אותה') + btn(t, 'dup', 'keep', 'אלה שתי תנועות שונות')); }
-    if (r.type === 'card_mismatch') return card(t, T('חיוב האשראי לא תואם לפירוט'), T('סכום הפירוט שנמצא לחיוב הזה הוא {s}, הפרש של {d}. ייתכן שחסרות שורות בפירוט. העסקאות בפירוט נספרות, והחיוב בבנק לא.', { s: esc(f2(r.sum)), d: esc(f2(r.diff)) }), `<button class="sm" data-bill="${t.id}">${T('הצג פירוט')}</button><button class="sm" data-go="add">${T('ייבוא פירוט נוסף')}</button>` + btn(t, 'card_mismatch', 'ok', 'זה בסדר'));
+    if (r.type === 'card_mismatch') return card(t, T('חיוב האשראי לא תואם לפירוט'), T('סכום הפירוט שנמצא לחיוב הזה הוא {s}, הפרש של {d}. ייתכן שחסרות שורות בפירוט. העסקאות בפירוט נספרות, והחיוב בבנק לא.', { s: esc(f2(r.sum)), d: esc(f2(r.diff)) }), `<button class="sm" data-bill="${esc(t.id)}">${T('הצג פירוט')}</button><button class="sm" data-go="add">${T('ייבוא פירוט נוסף')}</button>` + btn(t, 'card_mismatch', 'ok', 'זה בסדר'));
     if (r.type === 'card_missing') return card(t, T('חיוב כרטיס בלי פירוט'), T('לא נמצא פירוט מחברת האשראי לחיוב הזה, ולכן הוא נספר כהוצאה אחת בקטגוריה "{c}". ייבאו את פירוט הכרטיס כדי לראות לאן הלך הכסף. אם החשבון של הכרטיס עוד לא קיים, צרו אותו בייבוא.', { c: L(MP.CAT_NODETAIL) }), `<button class="sm" data-go="add">${T('ייבוא פירוט כרטיס')}</button>` + btn(t, 'card_missing', 'ok', 'השאר כך'));
     if (r.type === 'transfer_maybe') { const o = other(r.other); return card(t, T('נראה כמו העברה בין החשבונות שלך'), T('נמצא סכום זהה שנכנס ל: {o}. כרגע זה נחשב העברה ולא נספר כהוצאה או כהכנסה.', { o: o ? line(o) : '' }), btn(t, 'transfer', 'yes', 'כן, זו העברה') + btn(t, 'transfer', 'no', 'לא, זו הוצאה רגילה')); }
     return '';
@@ -491,11 +493,11 @@ function vAccounts() {
     const bal = isCard ? MP.netWorth(st, today).items.find(i => i.acc.id === a.id)?.value : liq ? MP.balanceAt(st, a, today) : a.balance;
     const n = st.txns.filter(t => t.acc === a.id).length;
     return `<div class="acc-row">
-      <label>${T('שם')}<input data-af="${a.id}|name" value="${esc(a.name)}"></label>
-      <label>${T('סוג')}<select data-af="${a.id}|type">${Object.keys(MP.ACC_TYPES).map(k => `<option value="${k}"${k === a.type ? ' selected' : ''}>${typeName(k)}</option>`).join('')}</select></label>
-      ${isCard ? `<label>${T('יום חיוב בחודש')}<input type="number" min="1" max="28" data-af="${a.id}|billingDay" value="${MP.billingDayOf(st, a)}"></label><label>${T('משולם מחשבון')}<select data-af="${a.id}|payFrom"><option value="">${T('כל חשבון')}</option>${st.accounts.filter(x => x.type === 'bank').map(x => `<option value="${x.id}"${x.id === a.payFrom ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`
-        : `<label>${['loan', 'mortgage'].includes(a.type) ? T('יתרת חוב') : T('יתרה')}<input type="number" step="any" data-af="${a.id}|balance" value="${a.balance ?? ''}" placeholder="${T('לא ידוע')}"></label><label>${T('נכון לתאריך')}<input type="date" data-af="${a.id}|balAsOf" value="${a.balAsOf || ''}"></label>`}
-      <button class="sm" data-delacc="${a.id}">${T('מחק')}</button>
+      <label>${T('שם')}<input data-af="${esc(a.id)}|name" value="${esc(a.name)}"></label>
+      <label>${T('סוג')}<select data-af="${esc(a.id)}|type">${Object.keys(MP.ACC_TYPES).map(k => `<option value="${k}"${k === a.type ? ' selected' : ''}>${typeName(k)}</option>`).join('')}</select></label>
+      ${isCard ? `<label>${T('יום חיוב בחודש')}<input type="number" min="1" max="28" data-af="${esc(a.id)}|billingDay" value="${MP.billingDayOf(st, a)}"></label><label>${T('משולם מחשבון')}<select data-af="${esc(a.id)}|payFrom"><option value="">${T('כל חשבון')}</option>${st.accounts.filter(x => x.type === 'bank').map(x => `<option value="${esc(x.id)}"${x.id === a.payFrom ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`
+        : `<label>${['loan', 'mortgage'].includes(a.type) ? T('יתרת חוב') : T('יתרה')}<input type="number" step="any" data-af="${esc(a.id)}|balance" value="${a.balance ?? ''}" placeholder="${T('לא ידוע')}"></label><label>${T('נכון לתאריך')}<input type="date" data-af="${esc(a.id)}|balAsOf" value="${a.balAsOf || ''}"></label>`}
+      <button class="sm" data-delacc="${esc(a.id)}">${T('מחק')}</button>
       <p class="small" style="grid-column:1/-1">${T('{n} תנועות', { n })}${isCard ? ' · ' + T('חוב פתוח בכרטיס: {a}', { a: f0(-(bal || 0)) }) : liq && bal !== null ? ' · ' + T('יתרה היום: {a}', { a: f0(bal) }) + (a.balSrc === 'file' ? T(' (מתוך קובץ הבנק)') : a.balSrc === 'sync' ? T(' (מהסנכרון האחרון)') : '') : ''}${a.sync && st.conns.some(c => c.id === a.sync) ? ' · ' + T('מסונכרן אוטומטית') : ''}</p></div>`;
   }).join('');
   return bankWin() + win(T('החשבונות שלך'), `${rows || `<p class="small">${T('עוד אין חשבונות.')}</p>`}
@@ -539,9 +541,9 @@ function bankWin() {
     return `<div class="finding"><div class="dot" style="background:${c.lastError ? 'var(--bad)' : 'var(--accent)'}"></div><div class="body">
       <b>${esc(c.name || MP.bankName(c.company))}</b>${c.name && c.name !== MP.bankName(c.company) ? ` · <span class="small">${esc(MP.bankName(c.company))}</span>` : ''} ${status}
       <div class="small">${accs.length ? T('חשבונות: {a}', { a: accs.map(esc).join(', ') }) : T('החשבונות ייווצרו בסנכרון הראשון.')}</div>${res}${err}
-      <div class="acts"><button class="sm pri" data-bsync="${c.id}"${ui.syncing ? ' disabled' : ''}>${T('סנכרון עכשיו')}</button><button class="sm" data-bedit="${c.id}"${run ? ' disabled' : ''}>${T('עדכון פרטי כניסה')}</button>
-      <label class="ck small"><input type="checkbox" data-bshow="${c.id}"${c.showBrowser ? ' checked' : ''}>${T('להציג את חלון הבנק')}</label>
-      <button class="sm" data-bdel="${c.id}"${run ? ' disabled' : ''}>${T('ניתוק')}</button></div></div></div>`;
+      <div class="acts"><button class="sm pri" data-bsync="${esc(c.id)}"${ui.syncing ? ' disabled' : ''}>${T('סנכרון עכשיו')}</button><button class="sm" data-bedit="${esc(c.id)}"${run ? ' disabled' : ''}>${T('עדכון פרטי כניסה')}</button>
+      <label class="ck small"><input type="checkbox" data-bshow="${esc(c.id)}"${c.showBrowser ? ' checked' : ''}>${T('להציג את חלון הבנק')}</label>
+      <button class="sm" data-bdel="${esc(c.id)}"${run ? ' disabled' : ''}>${T('ניתוק')}</button></div></div></div>`;
   }).join('');
   const warn = info.encryption === false ? `<p class="small" style="color:var(--bad)">${errText('NO_ENCRYPTION')}</p>` : info.browser === false ? `<p class="small" style="color:var(--bad)">${errText('NO_BROWSER')}</p>` : '';
   return win(T('חיבור אוטומטי לבנק ולאשראי'), `${UNOFFICIAL()}${warn}${rows}
@@ -549,7 +551,7 @@ function bankWin() {
     <p class="small" style="margin-top:10px">${T('התנועות עוברות את אותה בדיקה כמו ייבוא קובץ: מה שכבר קיים לא נוסף שוב, וכפילויות חשודות עוברות לבדיקה. תנועות שעדיין בהמתנה בבנק ייקלטו בסנכרון הבא, אחרי שיאושרו.')}</p>`, T('לא רשמי'));
 }
 const fieldsHtml = co => (MP.BANKS[co] || { fields: [] }).fields.map(f => `<label>${T(MP.BANK_FIELDS[f])}<input data-bf="${f}" type="${f === 'password' ? 'password' : f === 'email' ? 'email' : 'text'}" autocomplete="off" spellcheck="false"${f === 'phoneNumber' ? ' placeholder="+9725…"' : ''}></label>`).join('');
-const accChoices = co => { const k = (MP.BANKS[co] || {}).kind; return `<option value="">${T('חשבון חדש (ייווצר לבד)')}</option>` + st.accounts.filter(a => a.type === k).map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join(''); };
+const accChoices = co => { const k = (MP.BANKS[co] || {}).kind; return `<option value="">${T('חשבון חדש (ייווצר לבד)')}</option>` + st.accounts.filter(a => a.type === k).map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join(''); };
 function openConnect(id) {
   const c = id && st.conns.find(x => x.id === id), co = c ? c.company : 'leumi';
   const opts = kind => Object.entries(MP.BANKS).filter(([, b]) => b.kind === kind).map(([k]) => `<option value="${k}"${k === co ? ' selected' : ''}>${esc(MP.bankName(k))}</option>`).join('');
@@ -635,14 +637,17 @@ function backup() {
   a.href = URL.createObjectURL(b); a.download = 'money-plan-backup-' + TODAY + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 async function restore(file) {
+  if (file.size > 100e6) { toast(T('הקובץ גדול מדי. נסו לייצא תקופה קצרה יותר.')); return; }
   let o; try { o = JSON.parse(await file.text()); } catch (e) { o = null; }
   if (!o || o.app !== 'moneyplan') { toast(T('זה לא קובץ גיבוי של Money Plan.')); return; }
   let next;
-  if (o.v === 2 && o.state) next = Object.assign(MP.newState(), o.state);
-  else if (o.data && o.data.settings) next = MP.migrateV1(o.data);
+  /* a backup file can come from anyone: MP.sanitize keeps only well-formed data */
+  if (o.v === 2 && o.state && typeof o.state === 'object') next = MP.sanitize(o.state);
+  else if (o.data && o.data.settings) next = MP.sanitize(MP.migrateV1(o.data));
   else { toast(T('לא הצלחתי לקרוא את קובץ הגיבוי.')); return; }
   wipeAll(); st = next; MP.reconcile(st);
-  for (const [id, r] of Object.entries(o.raw || {})) saveRaw(id, r);
+  const impIds = new Set(st.imports.map(i => i.id));
+  for (const [id, r] of Object.entries(o.raw && typeof o.raw === 'object' ? o.raw : {})) { const c = MP.sanitizeRaw(r); if (impIds.has(id) && c) saveRaw(id, c); }
   save(); closeModal(); render(); toast(T('הגיבוי נטען.'));
 }
 function loadDemo() {
