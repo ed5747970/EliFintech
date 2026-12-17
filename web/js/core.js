@@ -145,7 +145,7 @@ MP.ACC_TYPES = { bank: 'חשבון עו"ש', card: 'כרטיס אשראי', cash
 const LIQUID = ['bank', 'cash'];
 const ASSET = ['bank', 'cash', 'savings', 'invest', 'property'];
 const DEBT = ['loan', 'mortgage'];
-MP.newState = () => ({ v: 2, settings: { cur: 'ILS', fx: { USD: 0, EUR: 0 }, buffer: 0, goal: 0, budgets: {} }, accounts: [], txns: [], imports: [], plans: [], rules: {}, actions: {}, deletedFps: [], conns: [], goals: [] });
+MP.newState = () => ({ v: 2, settings: { cur: 'ILS', fx: { USD: 0, EUR: 0 }, buffer: 0, goal: 0, budgets: {} }, accounts: [], txns: [], imports: [], plans: [], rules: {}, actions: {}, deletedFps: [], conns: [], goals: [], scenarios: [] });
 MP.addAccount = function (st, a) {
   const acc = { id: a.id || 'a' + newId(), name: a.name || 'חשבון', type: a.type || 'bank', cur: a.cur || 'ILS', balance: a.balance ?? null, balAsOf: a.balAsOf || null, balSrc: a.balSrc || null, billingDay: a.billingDay || null, payFrom: a.payFrom || null, last4: a.last4 || '' };
   st.accounts.push(acc); return acc;
@@ -910,6 +910,16 @@ MP.sanitize = function (raw) {
     const id = ID(g.id), target = NUM(g.target); if (!id || st.goals.some(x => x.id === id) || !(target > 0) || st.goals.length >= 100) continue;
     st.goals.push({ id, name: STR(g.name, 80) || 'יעד', target: round2(target), saved: Math.max(0, round2(NUM(g.saved) || 0)), date: DATE(g.date), created: TIME(g.created) || '2026-01-01T00:00:00Z' });
   }
+
+  /* financial planning screen: saved what-if scenarios and tax assumptions (numbers only) */
+  const PLAN_KEYS = ['monthlyNet', 'initial', 'deposit', 'salary', 'expense', 'loan', 'buy', 'down', 'rate', 'term', 'newRent', 'sale', 'closeDebt', 'lostRent', 'freedPayment', 'costs', 'years', 'annual', 'payout', 'rent', 'goal'];
+  for (const p of arr(raw.scenarios)) {
+    const id = ID(p.id), inp = isObj(p.inputs) ? p.inputs : null; if (!id || !inp || st.scenarios.some(x => x.id === id) || st.scenarios.length >= 100) continue;
+    const inputs = { name: STR(inp.name, 100) }; let ok = true;
+    for (const k of PLAN_KEYS) { const n = NUM(inp[k]); if (n === null) { ok = false; break; } inputs[k] = n; }
+    if (ok) st.scenarios.push({ id, date: DATE(p.date) || '2026-01-01', currency: CUR(p.currency) || 'ILS', inputs });
+  }
+  if (isObj(raw.planningTax)) { const t = {}; for (const k of ['gross', 'rate', 'points', 'value', 'other']) t[k] = Math.max(0, NUM(raw.planningTax[k]) || 0); st.planningTax = t; }
 
   for (const c of arr(raw.conns)) {
     const id = ID(c.id); if (!id || !MP.BANKS[c.company] || st.conns.some(x => x.id === id)) continue;
