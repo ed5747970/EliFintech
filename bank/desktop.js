@@ -1,0 +1,65 @@
+/* Money Plan desktop: bank connections for the Windows program.
+   Login details are encrypted with Windows' own protection (Electron safeStorage / DPAPI) and kept in
+   bank-logins.json in the app's folder on this computer. They are never sent back to the page and
+   never leave the computer except to the bank's own website when syncing. */
+'use strict';
+const { app, ipcMain, safeStorage } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { runSync, findBrowser } = require('./runner');
+
+const FILE = () => path.join(app.getPath('userData'), 'bank-logins.json');
+function readStore() { try { const o = JSON.parse(fs.readFileSync(FILE(), 'utf8')); return o && o.logins ? o : { v: 1, logins: {} }; } catch (e) { return { v: 1, logins: {} }; } }
+function writeStore(o) { const f = FILE(), tmp = f + '.tmp'; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(tmp, JSON.stringify(o), { mode: 0o600 }); fs.renameSync(tmp, f); }
+const okId = id => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
+let lib = null;
+const getLib = () => lib || (lib = require('israeli-bank-scrapers-core'));
+/* newer Electron has async encryption calls; fall back to the older ones */
+const S = safeStorage;
+const canEncrypt = async () => { try { return S.isAsyncEncryptionAvailable ? await S.isAsyncEncryptionAvailable() : S.isEncryptionAvailable(); } catch (e) { return false; } };
+const encrypt = async txt => (S.encryptStringAsync ? await S.encryptStringAsync(txt) : S.encryptString(txt)).toString('base64');
+const decrypt = async b64 => { const b = Buffer.from(b64, 'base64'); return S.decryptStringAsync ? (await S.decryptStringAsync(b)).result : S.decryptString(b); };
+
+function setup() {
+  const pending = new Map(); let busy = false, otpN = 0;
+  /* only the app's own page may use these */
+  const trusted = e => { try { return (e.senderFrame && e.senderFrame.url || '').startsWith('file:'); } catch (x) { return false; } };
+  const handle = (ch, fn) => ipcMain.handle(ch, (e, ...a) => trusted(e) ? fn(e, ...a) : { success: false, errorType: 'DENIED' });
+
+  handle('bank:info', async () => {
+    const s = readStore();
+    return { encryption: await canEncrypt(), browser: !!findBrowser(), saved: Object.keys(s.logins) };
+  });
+  handle('bank:save', async (e, id, company, creds) => {
+    if (!okId(id) || typeof company !== 'string' || !creds || typeof creds !== 'object') return { success: false, errorType: 'BAD_INPUT' };
+    const L = getLib(); const def = L.SCRAPERS[company]; if (!def) return { success: false, errorType: 'UNKNOWN_COMPANY' };
+    if (!(await canEncrypt())) return { success: false, errorType: 'NO_ENCRYPTION' };
+    const clean = {};
+    for (const f of def.loginFields) if (typeof creds[f] === 'string' && creds[f].trim()) clean[f] = f === 'password' ? creds[f] : creds[f].trim();
+    for (const f of def.loginFields) if (!/otp/i.test(f) && !clean[f]) return { success: false, errorType: 'MISSING_FIELD', field: f };
+    const s = readStore();
+    s.logins[id] = { company, enc: await encrypt(JSON.stringify(clean)), saved: new Date().toISOString() };
+    writeStore(s); return { success: true };
+  });
+  handle('bank:forget', (e, id) => { const s = readStore(); if (okId(id) && s.logins[id]) { delete s.logins[id]; writeStore(s); } return { success: true }; });
+  handle('bank:otp-answer', (e, n, code) => { const p = pending.get(n); if (p) { pending.delete(n); p(String(code || '').trim()); } return { success: true }; });
+  handle('bank:sync', async (e, id, opts) => {
+    if (busy) return { success: false, errorType: 'BUSY' };
+    const rec = okId(id) && readStore().logins[id];
+    if (!rec) return { success: false, errorType: 'NO_CREDENTIALS' };
+    if (!(await canEncrypt())) return { success: false, errorType: 'NO_ENCRYPTION' };
+    let credentials;
+    try { credentials = JSON.parse(await decrypt(rec.enc)); } catch (x) { return { success: false, errorType: 'NO_CREDENTIALS' }; }
+    const wc = e.sender; busy = true;
+    const send = (ch, p) => { try { if (!wc.isDestroyed()) wc.send(ch, p); } catch (x) { } };
+    try {
+      return await runSync({
+        lib: getLib(), companyId: rec.company, credentials, startDate: opts && opts.startDate,
+        executablePath: findBrowser(), showBrowser: !!(opts && opts.showBrowser),
+        onProgress: type => send('bank:progress', { id, type }),
+        askOtp: () => new Promise(res => { const n = ++otpN; pending.set(n, res); send('bank:otp', { id, n }); setTimeout(() => { if (pending.has(n)) { pending.delete(n); res(''); } }, 300000); })
+      });
+    } finally { busy = false; credentials = null; }
+  });
+}
+module.exports = { setup };

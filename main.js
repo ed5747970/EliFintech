@@ -2,13 +2,14 @@
 // Data is kept in the app's own folder on this computer (%APPDATA%\Money Plan).
 const { app, BrowserWindow, shell, Menu } = require('electron');
 const path = require('path');
+const bank = require('./bank/desktop');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 380, minHeight: 500,
-    title: 'Money Plan', backgroundColor: '#f3f2f8',
+    title: 'Money Plan', backgroundColor: '#F6F7F6',
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
   });
@@ -20,5 +21,5 @@ function createWindow() {
 
 Menu.setApplicationMenu(null);
 app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
-app.whenReady().then(createWindow);
+app.whenReady().then(() => { bank.setup(); createWindow(); });
 app.on('window-all-closed', () => app.quit());
