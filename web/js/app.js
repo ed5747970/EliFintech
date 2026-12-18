@@ -142,15 +142,16 @@ const fxForSettings = (cur, c) => { const L0 = fx.last; if (!L0) return 0; const
 function render() {
   TODAY = localToday(); setFmt();
   $$('#tabs [data-go]').forEach(b => { if (b.dataset.go === ui.view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  const rv = MP.reviews(st).length; $('#rvc').hidden = !rv; $('#rvc').textContent = rv;
+  const rv0 = MP.reviews(st).length, rv = rv0 + MP.quickList(st, TODAY).length; $('#rvc').hidden = !rv; $('#rvc').textContent = rv > 99 ? '99+' : rv; $('#rvc').classList.toggle('q', !rv0);
   $('#demo').hidden = !st.demo;
   $('#stat').textContent = T('סכומים ב{cur} · היום {d}', { cur: T(CURS[st.settings.cur] || st.settings.cur), d: dHe(TODAY) });
   $('#foot').textContent = gs.on ? T('הנתונים שמורים בדפדפן הזה וב-Google Drive שלכם.') : window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
-  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.10.0' });
+  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.12.0' });
   const cur = $(`#tabs [data-go="${ui.view}"] [data-t]`); $('#ptitle').textContent = !st.accounts.length && ui.view === 'home' ? T('ברוכים הבאים') : cur ? cur.textContent : '';
   $('#foot').hidden = !st.accounts.length && ui.view === 'home'; document.body.classList.toggle('empty', !st.accounts.length);
   const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, goals: vGoals, budget: vBudget, accounts: vAccounts, planning: () => '' }[ui.view] || vHome;
   WI = 0; $('#view').innerHTML = V(); fxRender();
+  if (ui.view === 'home' && ui.animated !== 'home') countUp(); ui.animated = ui.view;
   if (ui.view === 'planning') window.MPPlanningUI.mount({ st, today: TODAY, save, toast });
   if (ui.focus) { const el = document.getElementById(ui.focus); if (el) { el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); } ui.focus = null; }
 }
@@ -214,6 +215,78 @@ function vLanding() {
   </div>`;
 }
 
+/* ---------- smart home: "your week" and "what's new" ---------- */
+const ICON = c => (MP.CAT_ICON && MP.CAT_ICON[c]) || '•';
+const cic = (c, big) => `<span class="cic${big ? ' big' : ''}" style="--c:${colOf(c)}" aria-hidden="true">${ICON(c)}</span>`;
+const INS_IC = { spike: '📈', priceUp: '⬆️', newSub: '🆕', dup: '⚠️', fees: '🏧', good: '🎉', big: '🔍', quick: '✅' };
+function ring(pct, over) {
+  const r = 52, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct));
+  return `<svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${r}" class="ring-bg"/><circle cx="60" cy="60" r="${r}" class="ring-fg${over ? ' over' : ''}" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 60 60)"/></svg>`;
+}
+function weekCard() {
+  const w = MP.week(st, TODAY);
+  if (!w) return `<section class="panel week"><div class="ph"><h2>${T('השבוע שלך')}</h2></div><p class="small">${T('אחרי חודש אחד של תנועות נחשב כמה אפשר להוציא בכל שבוע על הוצאות שוטפות, כמו סופר, דלק, מסעדות וקניות.')}</p></section>`;
+  const over = w.left < 0, pct = over ? 1 : w.allow > 0 ? w.left / w.allow : 0;
+  const basis = w.basis === 'budget' ? T('לפי התקציב שקבעתם להוצאות השוטפות: {a} לחודש.', { a: f0(w.budget) }) : T('לפי ממוצע ההוצאות השוטפות ב-{n} החודשים האחרונים: {a} לחודש.', { n: w.months, a: f0(w.budget) });
+  return `<section class="panel week">
+    <div class="ph"><div><h2>${T('השבוע שלך')}</h2><p class="small">${T('{a} עד {b}', { a: dSh(w.weekStart), b: dSh(w.weekEnd) })}</p></div></div>
+    <div class="week-b">${ring(pct, over)}<div class="week-n"><span class="small">${over ? T('חרגתם השבוע ב-') : T('נשאר להוציא השבוע')}</span><b class="num cu ${over ? 'neg' : ''}" data-v="${Math.round(Math.abs(w.left))}">${f0(Math.abs(w.left))}</b><span class="small">${T('הוצאתם {s} מתוך {a}', { s: f0(w.spent), a: f0(w.allow) })}</span></div></div>
+    ${w.top.length ? `<ul class="week-top">${w.top.map(x => `<li>${cic(x.cat)}<span>${esc(L(x.cat))}</span><span class="num">${f0(x.amount)}</span></li>`).join('')}</ul>` : ''}
+    <p class="small">${over ? T('כדי לסגור את החודש בתקציב, נסו להוריד קצב בימים הקרובים.') : w.daysLeftWeek > 1 ? T('בערך {a} ליום עד סוף השבוע.', { a: f0(w.left / w.daysLeftWeek) }) : T('היום היום האחרון של השבוע.')}</p>
+    <details class="how"><summary>${T('איך זה חושב?')}</summary><p class="small">${basis} ${T('הוצאות שוטפות הן כל מה שלא קבוע: לא שכירות, משכנתא, חשבונות, ביטוחים, מנויים וחיובים חוזרים. מה שנשאר לחודש מתחלק שווה בין השבועות שנותרו.')}</p>${w.stale ? `<p class="small reasons">${T('התנועות האחרונות שנקלטו הן מ-{d}. ייבאו קבצים חדשים כדי שהמספר יהיה מדויק.', { d: dHe(w.latest) })}</p>` : ''}</details>
+  </section>`;
+}
+function newsPanel() {
+  const I = MP.insights(st, TODAY), q = MP.quickList(st, TODAY).length, items = I.items.slice(0, 5);
+  const row = (ic, tone, title, text, acts) => `<li class="ins ${tone}"><span class="ins-ic" aria-hidden="true">${ic}</span><div class="ins-b"><b>${title}</b><p class="small">${text}</p></div><div class="ins-a">${acts}</div></li>`;
+  const list = [
+    q ? row(INS_IC.quick, 'info', esc(T('{n} תנועות חדשות לאישור מהיר', { n: q })), esc(T('בדקו שהקטגוריה נכונה בלחיצה אחת. כל תיקון נזכר לפעם הבאה.')), `<button class="sm pri" data-go="review">${T('לאישור')}</button>`) : '',
+    ...items.map(x => row(INS_IC[x.type] || '•', x.tone, esc(x.title), esc(x.text), `${x.go ? `<button class="sm" data-go="${esc(x.go)}">${T('לפרטים')}</button>` : ''}<button class="x" data-ins="${esc(x.id)}" aria-label="${T('הסתרה')}" title="${T('הסתרה')}">✕</button>`))
+  ].join('');
+  return `<section class="panel news"><div class="ph"><div><h2>${T('מה חדש')}</h2><p class="small">${I.latest ? T('לפי התנועות עד {d}', { d: dHe(I.latest) }) : ''}</p></div>${I.items.length > 5 ? `<span class="f gray">${T('עוד {n}', { n: I.items.length - 5 })}</span>` : ''}</div>
+    ${list ? `<ul class="insl">${list}</ul>` : `<p class="small">${T('הכול נראה רגיל. כשתהיה חריגה, התייקרות או חיוב כפול, זה יופיע כאן.')}</p>`}</section>`;
+}
+/* the main numbers count up once when the home screen opens */
+function countUp() {
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const el of $$('#view .cu[data-v]')) {
+    const to = +el.dataset.v, t0 = performance.now(), dur = 700; if (!(to > 0)) continue;
+    const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = f0(to * e); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+}
+
+/* ---------- quick check: one new transaction at a time, confirm or fix the category with a tap ---------- */
+function quickPanel() {
+  const list = MP.quickList(st, TODAY), skip = ui.qskip || [], rest = list.filter(t => !skip.includes(t.id));
+  if (!list.length) return '';
+  const t = rest[0];
+  const head = `<div class="ph"><div><h2>${T('סקירה מהירה')}</h2><p class="small">${T('{n} תנועות חדשות. אשרו את הקטגוריה או בחרו אחרת, וכל תיקון יחול גם על תנועות דומות מעכשיו.', { n: list.length })}</p></div><button class="sm" data-qall="1">${T('הכול נכון ({n})', { n: list.length })}</button></div>`;
+  if (!t) return `<section class="panel qr">${head}<p class="small">${T('דילגתם על כל התנועות.')} <button class="link" data-qreset="1">${T('להתחיל שוב')}</button></p></section>`;
+  const inc = t.amount > 0 && t.kind !== 'refund';
+  const chips = MP.catChoices(st, t, 9).map(c => `<button class="chip${c === t.cat ? ' on' : ''}" data-qc="${esc(t.id)}|${esc(c)}" style="--c:${colOf(c)}">${cic(c)}${esc(L(c))}</button>`).join('');
+  const all = (inc ? MP.CAT_IN : MP.CAT_OUT).map(c => `<option value="${esc(c)}"${c === t.cat ? ' selected' : ''}>${esc(L(c))}</option>`).join('');
+  return `<section class="panel qr">${head}
+    <div class="qcard">${cic(t.cat, true)}<div class="qd"><b>${esc(t.desc)}</b><span class="small">${dHe(t.date)} · ${esc(accName(t.acc))}${t.details ? ' · ' + esc(t.details) : ''}</span></div><b class="qa num ${inc ? 'pos' : ''}">${inc ? '+' : '−'}${esc(fc(Math.abs(t.amount), t.cur))}</b></div>
+    <p class="qq">${T('זיהינו: {c}. נכון?', { c: `<b>${esc(L(t.cat))}</b>` })}</p>
+    <div class="qchips">${chips}<label class="qmore"><span class="sr">${T('קטגוריה אחרת')}</span><select data-qsel="${esc(t.id)}"><option value="">${T('אחר…')}</option>${all}</select></label></div>
+    <div class="acts"><button class="pri" data-qok="${esc(t.id)}">✓ ${T('נכון, הבא')}</button><button data-qskip="${esc(t.id)}">${T('דילוג')}</button><span class="small qpos">${T('{i} מתוך {n}', { i: list.length - rest.length + 1, n: list.length })}</span></div>
+  </section>`;
+}
+/* change a category and teach the rule for similar names; the toast can take it back to this one transaction only */
+function learnCat(id, cat) {
+  const t = st.txns.find(x => x.id === id); if (!t) return;
+  const key = (t.amount > 0 && t.kind !== 'refund' ? 'in' : 'out') + '|' + MP.seriesKey(t.desc), had = Object.prototype.hasOwnProperty.call(st.rules, key), prevRule = st.rules[key];
+  const others = st.txns.filter(x => x !== t && MP.seriesKey(x.desc) === MP.seriesKey(t.desc) && Math.sign(x.amount) === Math.sign(t.amount)).map(x => [x, x.cat, x.catUser]);
+  MP.setCategory(st, id, cat, true); t.ok = true; save(); render();
+  const n = others.length;
+  toast(n ? T('עודכן ל"{c}", גם ל-{n} תנועות דומות ולתנועות עתידיות.', { c: L(cat), n }) : T('עודכן ל"{c}". גם תנועות עתידיות מכאן יסווגו כך.', { c: L(cat) }), T('רק לתנועה הזו'), () => {
+    if (had) st.rules[key] = prevRule; else delete st.rules[key];
+    for (const [x, c, u] of others) { x.cat = c; if (u) x.catUser = true; else delete x.catUser; }
+    MP.setCategory(st, id, cat, false); save(); render();
+  });
+}
+
 function vHome() {
   if (!st.accounts.length) return vLanding();
   const h = MP.home(st, TODAY), R = ui.range === 90 ? 90 : 30, F = R === 90 ? h.f90 : h.f30;
@@ -235,7 +308,7 @@ function vHome() {
   const w = h.worth, wHow = bk([...w.items.map(i => [`${esc(i.acc.name)} <span class="q">(${L(MP.ACC_TYPES[i.acc.type])})</span>`, i.value === null ? T('חסרה יתרה') : sgn(i.value), i.value === null ? 'q' : i.value < 0 ? 'neg' : '']), [T('שווי נקי'), f0(w.total), 't']]);
   const hero = `<section class="hero">
     <div class="hero-main"><div class="hero-top"><span class="hero-l">${T('פנוי להקצאה')}</span>${qTag(av.status)}</div>
-      <b class="hero-v num">${av.value === null ? '—' : f0(av.value)}</b>
+      <b class="hero-v num cu" data-v="${av.value === null ? '' : Math.round(av.value)}">${av.value === null ? '—' : f0(av.value)}</b>
       <p class="hero-s">${av.value === null ? T('צריך יתרת עו"ש') : av.buffer ? T('אחרי כרית ביטחון של {a}. זה הסכום שאפשר להעביר לחיסכון, להשקעה או לסגירת חוב בלי לרדת מתחת לכרית בחודש הקרוב.', { a: f0(av.buffer) }) : T('לא הוגדרה כרית ביטחון. אפשר להגדיר אותה בהגדרות.')}</p>
       ${how(avHow, av.reasons)}</div>
     ${av.value === null ? '' : `<dl class="hero-facts"><div><dt>${T('היתרה הנמוכה ב-30 יום')}</dt><dd class="num">${f0(av.min)}</dd></div><div><dt>${T('כרית ביטחון')}</dt><dd class="num">${f0(av.buffer || 0)}</dd></div></dl>`}
@@ -260,7 +333,7 @@ function vHome() {
   const evRows = F.events.slice().sort((a, b) => a.date < b.date ? -1 : 1).map(e => `<tr><td class="num">${dSh(e.date)}</td><td>${esc(e.label)} <span class="f gray">${T(EVT[e.type] || '')}</span></td><td class="num ${e.amount < 0 ? 'neg' : 'pos'}">${sgn(e.amount)}</td><td class="num">${F.hasBalance ? f0(curve[e.date]) : '—'}</td></tr>`).join('') || `<tr><td colspan="4" class="empty">${T('אין עדיין חיובים או הכנסות צפויים. ייבאו כמה חודשים של תנועות.')}</td></tr>`;
   const evNote = T('חיובים והכנסות צפויים לפי מה שכבר נקלט, הוראות קבע ותנועות חוזרות, ותשלומים שנותרו. היתרה כוללת גם הוצאות שוטפות משוערות') + (F.variable ? T(' של כ-{a} בחודש', { a: f0(F.variable.avg) }) : '') + '.';
   return `<div class="dash">
-    ${hero}${mets}${att.length ? `<div class="alerts">${att.join('')}</div>` : ''}
+    ${hero}<div class="smart">${weekCard()}${newsPanel()}</div>${mets}${att.length ? `<div class="alerts">${att.join('')}</div>` : ''}
     <div class="dgrid">
       <section class="panel"><div class="ph"><div><h2>${T('יתרה חזויה')}</h2><p class="small">${F.hasBalance ? T('הנמוכה ביותר {a} ב-{d} · בסוף התקופה {b}', { a: f0(F.min), d: dSh(F.minDate), b: f0(F.endBalance) }) : ''}</p></div>${seg}</div>${chart}
         <details class="fdet"><summary>${T('פירוט התחזית')} <span class="small">(${T('{n} שורות', { n: F.events.length })})</span></summary><p class="small" style="margin:8px 0">${evNote}</p><div class="scroll"><table><thead><tr><th>${T('תאריך')}</th><th>${T('מה')}</th><th class="num">${T('סכום')}</th><th class="num">${T('יתרה צפויה')}</th></tr></thead><tbody>${evRows}</tbody></table></div></details>
@@ -303,7 +376,7 @@ function txRow(l, opts = {}) {
   const inc = l.amount > 0 && (!t || t.kind !== 'refund');
   const canCat = !l.expected && !l.excluded || (t && t.kind === 'installment');
   const amt = l.cur && l.cur !== st.settings.cur ? `${esc(fc(Math.abs(l.amount), l.cur))}<div class="small">≈ ${esc(f2(Math.abs(MP.toMain(st, l.amount, l.cur))))}</div>` : esc(f2(Math.abs(l.amount)));
-  return `<tr class="${l.excluded || l.expected ? 'ex' : ''}"><td class="num">${dHe(l.date)}</td><td>${esc(l.desc)}<div class="tags">${tags.join(' ')}</div></td><td class="small">${esc(l.acc ? accName(l.acc) : '')}</td><td>${canCat ? catSelect(l.id, l.cat, inc) : `<span class="small">${esc(l.catLabel || L(l.cat || ''))}</span>`}</td><td class="num ${l.amount > 0 ? 'pos' : ''}">${l.amount > 0 ? '+' : '−'}${amt}</td><td>${l.expected ? '' : `<button class="sm" data-del="${esc(l.id)}">${T('מחק')}</button>`}</td></tr>`;
+  return `<tr class="${l.excluded || l.expected ? 'ex' : ''}"><td class="num">${dHe(l.date)}</td><td><div class="txd">${l.cat && !l.expected ? cic(l.cat) : ''}<div>${esc(l.desc)}<div class="tags">${tags.join(' ')}</div></div></div></td><td class="small">${esc(l.acc ? accName(l.acc) : '')}</td><td>${canCat ? catSelect(l.id, l.cat, inc) : `<span class="small">${esc(l.catLabel || L(l.cat || ''))}</span>`}</td><td class="num ${l.amount > 0 ? 'pos' : ''}">${l.amount > 0 ? '+' : '−'}${amt}</td><td>${l.expected ? '' : `<button class="sm" data-del="${esc(l.id)}">${T('מחק')}</button>`}</td></tr>`;
 }
 function vTx() {
   const ym = ui.ym, q = ui.q.trim().toLowerCase();
@@ -350,14 +423,14 @@ function vAdd() {
   const accOpts = sel => st.accounts.map(a => `<option value="${esc(a.id)}"${a.id === sel ? ' selected' : ''}>${esc(a.name)} (${typeName(a.type)})</option>`).join('');
   let imp;
   if (ui.bud) imp = srcBar() + budImp();
-  else if (!ui.imp) imp = `<label class="drop" id="drop"><input id="file" type="file" accept=".csv,.tsv,.txt,.xlsx,.xlsm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><b>${T('בחרו קובץ CSV או Excel')}</b><span class="small">${T('או גררו אותו לכאן. אפשר להעלות את התנועות שהורדתם מהבנק או מחברת האשראי, או קובץ תקציב שכבר בניתם ב-Excel, עם קטגוריות וסכומים.')}</span></label>`;
+  else if (!ui.imp) imp = `<label class="drop" id="drop"><input id="file" type="file" multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><span class="drop-ic" aria-hidden="true">⇪</span><b>${T('גררו לכאן את כל הקבצים יחד')}</b><span class="small">${T('קובצי הבנק וכרטיסי האשראי, CSV או Excel, כמה שרוצים בבת אחת. האתר מזהה לבד לאיזה חשבון שייך כל קובץ ומייבא אותו, ושואל רק כשמשהו לא ברור.')}</span><span class="small">${T('אפשר גם קובץ תקציב שכבר בניתם ב-Excel, עם קטגוריות וסכומים.')}</span></label>`;
   if (!ui.imp && !ui.bud) { if (BANK) imp += `<p class="small" style="margin-top:8px">${T('אפשר גם לחבר את הבנק או כרטיס האשראי, והתנועות יורדות לבד.')} <button class="sm" data-go="accounts">${T('חיבור אוטומטי לבנק')}</button></p>`; }
   else if (ui.imp) {
     const I = ui.imp, m = I.map, an = I.an, r = MP.buildRows(an, m), F = k => L(MP.FIELDS[k]);
     const col = (k, none = true) => `<select data-map="${k}">${none ? `<option value="-1">${T('— ללא —')}</option>` : ''}${an.names.map((c, i) => `<option value="${i}"${m[k] === i ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
     const opt = (k, v, label) => `<option value="${v}"${m[k] === v ? ' selected' : ''}>${T(label)}</option>`;
     const ds = r.rows.map(x => x.date).sort();
-    imp = srcBar() + `<p><b>${esc(I.file)}</b> · ${T('{n} שורות נתונים', { n: an.body.length })}</p>
+    imp = srcBar() + `${ui.queue ? `<p class="f warn" style="white-space:normal;margin-bottom:8px">${T('את הקובץ הזה לא הצלחנו לשייך לבד. בחרו חשבון ובדקו את העמודות, ומעכשיו קבצים כמוהו ייובאו אוטומטית.')}</p>` : ''}<p><b>${esc(I.file)}</b> · ${T('{n} שורות נתונים', { n: an.body.length })}</p>
       <div class="fm" style="margin-top:10px">
         <label>${T('לאיזה חשבון?')}<select id="impAcc">${accOpts(I.acc)}<option value="__new"${I.acc === '__new' ? ' selected' : ''}>${T('+ חשבון חדש')}</option></select></label>
         ${I.acc === '__new' ? `<label>${T('שם החשבון')}<input id="naName" value="${esc(I.naName)}"></label><label>${T('סוג')}<select id="naType">${['bank', 'card', 'cash', 'savings'].map(k => `<option value="${k}"${k === I.naType ? ' selected' : ''}>${typeName(k)}</option>`).join('')}</select></label>` : ''}
@@ -383,11 +456,8 @@ function vAdd() {
       <div class="row" style="margin-top:12px"><button class="pri" data-act="do-import"${r.rows.length ? '' : ' disabled'}>${T('ייבוא {n} שורות', { n: r.rows.length })}</button><button data-act="cancel-import">${T('ביטול')}</button></div>
       <p class="small" style="margin-top:6px">${T('שורות שכבר קיימות בחשבון ידולגו, כך שאפשר לייבא שוב את אותו קובץ או קובץ חופף בלי ליצור כפילויות.')}</p>`;
   }
-  const R = ui.rep, rep = R ? `<div class="finding"><div class="dot" style="background:var(--${R.errors.length ? 'warn' : 'good'})"></div><div class="body"><b>${T('ייבוא "{file}" ל"{acc}" הסתיים', { file: esc(R.file), acc: esc(R.acc) })}</b>
-    ${R.sameFile ? `<div class="small">${T('הקובץ הזה כבר יובא ב-{d}. לא נוצרו כפילויות.', { d: dHe(R.sameFile.at.slice(0, 10)) })}</div>` : ''}
-    <div class="rep"><span class="f ok">${T('נוספו {n}', { n: R.added })}</span><span class="f gray">${T('כפולות שדולגו {n}', { n: R.dup })}</span>${R.review ? `<span class="f warn">${T('לבדיקה {n}', { n: R.review })}</span>` : ''}${R.errors.length ? `<span class="f bad">${T('שגיאות {n}', { n: R.errors.length })}</span>` : ''}${R.skipped ? `<span class="f gray">${T('שורות סיכום/ריקות {n}', { n: R.skipped })}</span>` : ''}</div>
-    ${R.errors.length ? `<ul class="errs">${R.errors.map(e => `<li>${T('שורה {n}: {msg}', { n: e.line, msg: esc(e.msg) })}</li>`).join('')}</ul>` : ''}
-    <div class="acts">${R.review ? `<button class="sm" data-go="review">${T('לבדיקה')}</button>` : ''}<button class="sm" data-go="home">${T('למסך הבית')}</button><button class="sm" data-act="close-rep">${T('סגירה')}</button></div></div></div>` : '';
+  const reps = ui.reps || [], waiting = ui.queue && ui.queue.length && (ui.imp || ui.bud) ? `<p class="small">${T('אחרי הקובץ הזה ממתינים עוד {n} קבצים.', { n: ui.queue.length })}</p>` : '';
+  const rep = reps.length || waiting ? `<section class="panel">${reps.map(repHtml).join('')}${waiting}${repActs()}</section>` : '';
   const cats = MP.CAT_OUT.map(c => `<option value="${esc(c)}">${esc(L(c))}</option>`).join('');
   const manual = st.accounts.length ? `<form id="man" class="fm" autocomplete="off">
       <label>${T('חשבון')}<select name="acc">${accOpts(ui.manAcc)}</select></label>
@@ -405,20 +475,69 @@ function vAdd() {
   return `<div class="stack16">${rep}${ui.bud ? win(T('ייבוא קובץ תנועות או תקציב'), imp) : `<div class="grid2">${win(T('ייבוא קובץ תנועות או תקציב'), imp)}${win(T('הוספה ידנית'), manual)}</div>`}
     ${hist ? win(T('ייבואים קודמים'), `<div class="scroll"><table><thead><tr><th>${T('תאריך')}</th><th>${T('קובץ')}</th><th>${T('חשבון')}</th><th class="num">${T('נוספו')}</th><th class="num">${T('כפולות')}</th><th class="num">${T('שגיאות')}</th><th></th></tr></thead><tbody>${hist}</tbody></table></div><p class="small" style="margin-top:6px">${T('"ביטול ייבוא" מוחק את השורות שהקובץ הוסיף, כדי שתוכלו לייבא אותו שוב עם התאמה אחרת.')}</p>`) : ''}</div>`;
 }
+const WHY = { last4: 'זוהה לפי 4 הספרות {n}', header: 'זוהה לפי מבנה הקובץ, כמו בייבוא הקודם', only: 'זה החשבון היחיד מהסוג הזה', new: 'נפתח חשבון חדש בשם "{name}". אפשר לשנות את השם במסך החשבונות.' };
+function repHtml(R) {
+  return `<div class="finding"><div class="dot" style="background:var(--${R.errors.length ? 'warn' : 'good'})"></div><div class="body"><b>${T('ייבוא "{file}" ל"{acc}" הסתיים', { file: esc(R.file), acc: esc(R.acc) })}</b>
+    ${R.why ? `<div class="small">${T('יובא אוטומטית.')} ${T(WHY[R.why], { n: esc(R.last4 || ''), name: esc(R.acc) })}</div>` : ''}
+    ${R.sameFile ? `<div class="small">${T('הקובץ הזה כבר יובא ב-{d}. לא נוצרו כפילויות.', { d: dHe(R.sameFile.at.slice(0, 10)) })}</div>` : ''}
+    <div class="rep"><span class="f ok">${T('נוספו {n}', { n: R.added })}</span><span class="f gray">${T('כפולות שדולגו {n}', { n: R.dup })}</span>${R.review ? `<span class="f warn">${T('לבדיקה {n}', { n: R.review })}</span>` : ''}${R.errors.length ? `<span class="f bad">${T('שגיאות {n}', { n: R.errors.length })}</span>` : ''}${R.skipped ? `<span class="f gray">${T('שורות סיכום/ריקות {n}', { n: R.skipped })}</span>` : ''}</div>
+    ${R.errors.length ? `<ul class="errs">${R.errors.map(e => `<li>${T('שורה {n}: {msg}', { n: e.line, msg: esc(e.msg) })}</li>`).join('')}</ul>` : ''}
+  </div></div>`;
+}
+function repActs() {
+  const reps = ui.reps || []; if (!reps.length || ui.imp || ui.bud) return '';
+  const added = reps.reduce((a, r) => a + r.added, 0), rv = reps.reduce((a, r) => a + r.review, 0), q = MP.quickList(st, TODAY).length;
+  return `<div class="acts" style="margin-top:12px">${q ? `<button class="sm pri" data-go="review">${T('סקירה מהירה של התנועות החדשות ({n})', { n: q })}</button>` : ''}${rv ? `<button class="sm" data-go="review">${T('לבדיקה')}</button>` : ''}<button class="sm" data-go="home">${T('למסך הבית')}</button><button class="sm" data-act="close-rep">${T('סגירה')}</button></div>${reps.length > 1 ? `<p class="small" style="margin-top:6px">${T('{f} קבצים, {n} תנועות חדשות.', { f: reps.length, n: added })}</p>` : ''}`;
+}
+/* several files at once: each one that can be read with certainty goes in without questions; the rest open the column screen, one at a time */
+function handleFiles(list) {
+  const files = [...(list || [])].filter(Boolean); if (!files.length) return;
+  ui.queue = files; ui.reps = []; ui.batch = []; ui.imp = ui.bud = ui.src = null;
+  if (ui.view !== 'add') { ui.view = 'add'; }
+  nextFile();
+}
+async function nextFile() {
+  while (ui.queue && ui.queue.length) {
+    const file = ui.queue.shift(), sheets = await readSheets(file); if (!sheets) continue;
+    ui.src = { file: file.name, sheets, sheet: 0 };
+    const k = Math.max(0, sheets.findIndex(x => detect(x).mode)), sh = sheets[k], D = detect(sh);
+    if (D.mode === 'tx' && !D.an.error) {
+      const p = MP.autoPlan(st, D.an, file.name, sh.rows);
+      if (p.sure && !(p.why === 'header' && (ui.batch || []).includes(p.acc))) { autoImport(p, D.an, sheets.length > 1 ? `${file.name} · ${sh.name}` : file.name, sh.csv); continue; }
+    }
+    if (openSheet(k)) return;
+    ui.src = null;
+  }
+  ui.queue = null; ui.src = null;
+  const last = (ui.reps || []).map(r => r.last).filter(Boolean).sort().pop(); if (last) ui.ym = last.slice(0, 7);
+  save(); render();
+}
+const uniqName = n => { let x = n, k = 2; while (st.accounts.some(a => a.name === x)) x = `${n} ${k++}`; return x; };
+function autoImport(p, an, fname, text) {
+  let acc = p.acc && st.accounts.find(a => a.id === p.acc);
+  if (!acc) acc = MP.addAccount(st, { name: uniqName(p.create.name), type: p.create.type, cur: p.map.cur, last4: p.create.last4 });
+  if (p.setLast4) acc.last4 = p.setLast4;
+  afterImport(acc, MP.importRows(st, acc.id, an, p.map, fname, text, new Date().toISOString()), an, p.map, fname, { why: p.why, last4: acc.last4 });
+}
+function afterImport(acc, res, an, map, fname, extra) {
+  if (acc.type === 'card' && !acc.payFrom) { const b = st.accounts.filter(a => a.type === 'bank'); if (b.length === 1) acc.payFrom = b[0].id; }
+  acc.map = { ...map, names: an.names.join('|') };
+  saveRaw(res.imp.id, res.raw);
+  (ui.batch = ui.batch || []).push(acc.id);
+  (ui.reps = ui.reps || []).push({ file: fname, acc: acc.name, added: res.added.length, dup: res.dup, review: res.review, errors: res.errors, skipped: res.skipped, sameFile: res.sameFile, last: res.added.map(t => t.date).sort().pop(), ...(extra || {}) });
+}
 /* a file can be bank/card transactions (CSV or Excel) or a budget someone already built in Excel */
-async function handleFile(file) {
-  if (!file) return; if (file.size > 10e6) { toast(T('הקובץ גדול מדי. נסו לייצא תקופה קצרה יותר.')); return; }
-  if (/\.(xls|xlsb|ods|numbers)$/i.test(file.name)) { toast(T('את סוג הקובץ הזה אי אפשר לקרוא ישירות. פתחו אותו ב-Excel ושמרו בשם בפורמט xlsx או CSV, ואז ייבאו.')); return; }
+async function readSheets(file) {
+  if (!file) return null; if (file.size > 10e6) { toast(T('הקובץ גדול מדי. נסו לייצא תקופה קצרה יותר.')); return; }
+  if (/\.(xls|xlsb|ods|numbers)$/i.test(file.name)) { toast(T('את סוג הקובץ הזה אי אפשר לקרוא ישירות. פתחו אותו ב-Excel ושמרו בשם בפורמט xlsx או CSV, ואז ייבאו.')); return null; }
   const bytes = new Uint8Array(await file.arrayBuffer());
   let sheets;
   if (/\.(xlsx|xlsm)$/i.test(file.name) || (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3)) {
     try { sheets = (await window.MPX.read(bytes, window.MPX.browserInflate)).filter(x => !x.hidden).map(x => ({ name: x.name, rows: MP.sheetRows(x.rows), csv: window.MPX.toCSV(x.rows) })).filter(x => x.rows.length); }
     catch (e) { toast(e && e.code === 'encrypted' ? T('הקובץ מוגן בסיסמה. הסירו את הסיסמה ב-Excel ונסו שוב.') : e && e.code === 'toobig' ? T('הקובץ גדול מדי. נסו לייצא תקופה קצרה יותר.') : T('לא הצלחנו לקרוא את קובץ ה-Excel. שמרו אותו בשם בפורמט CSV ונסו שוב.')); return; }
-    if (!sheets.length) { toast(T('לא נמצאו נתונים בקובץ ה-Excel.')); return; }
+    if (!sheets.length) { toast(T('לא נמצאו נתונים בקובץ ה-Excel.')); return null; }
   } else { const text = MP.decode(bytes); sheets = [{ name: '', rows: MP.parseCSV(text), csv: text }]; }
-  ui.src = { file: file.name, sheets, sheet: 0 }; ui.rep = null;
-  const k = Math.max(0, sheets.findIndex(x => detect(x).mode));
-  if (!openSheet(k)) ui.src = null;
+  return sheets;
 }
 /* what a sheet looks like: transactions (rows with dates) or a budget (category + amount) */
 function detect(sh) {
@@ -469,7 +588,8 @@ function budRedo(o) {
 function doBudget() {
   const B = ui.bud; if (!B) return;
   const r = MP.applyBudget(st, B.items);
-  ui.bud = ui.src = null; save(); go('budget');
+  ui.bud = ui.src = null; save();
+  if (ui.queue && ui.queue.length) { ui.view = 'add'; nextFile(); } else go('budget');
   toast(T('התקציב נשמר: {n} קטגוריות, {a} בחודש.', { n: r.cats, a: f0(r.out) }));
 }
 function doImport() {
@@ -477,13 +597,8 @@ function doImport() {
   let accId = I.acc;
   if (accId === '__new') { const a = MP.addAccount(st, { name: (I.naName || '').trim() || T('חשבון'), type: I.naType, cur: I.map.cur }); accId = a.id; }
   const acc = st.accounts.find(a => a.id === accId);
-  if (acc.type === 'card' && !acc.payFrom) { const b = st.accounts.filter(a => a.type === 'bank'); if (b.length === 1) acc.payFrom = b[0].id; }
-  const res = MP.importRows(st, accId, I.an, I.map, I.file, I.text, new Date().toISOString());
-  acc.map = { ...I.map, names: I.an.names.join('|') };
-  saveRaw(res.imp.id, res.raw);
-  ui.rep = { file: I.file, acc: acc.name, added: res.added.length, dup: res.dup, review: res.review, errors: res.errors, skipped: res.skipped, sameFile: res.sameFile };
-  ui.imp = ui.src = null; const last = res.added.map(t => t.date).sort().pop(); if (last) ui.ym = last.slice(0, 7);
-  save(); render();
+  afterImport(acc, MP.importRows(st, accId, I.an, I.map, I.file, I.text, new Date().toISOString()), I.an, I.map, I.file);
+  ui.imp = ui.src = null; save(); nextFile();
 }
 
 /* ---------- review ---------- */
@@ -501,7 +616,7 @@ function vReview() {
     if (r.type === 'transfer_maybe') { const o = other(r.other); return card(t, T('נראה כמו העברה בין החשבונות שלך'), T('נמצא סכום זהה שנכנס ל: {o}. כרגע זה נחשב העברה ולא נספר כהוצאה או כהכנסה.', { o: o ? line(o) : '' }), btn(t, 'transfer', 'yes', 'כן, זו העברה') + btn(t, 'transfer', 'no', 'לא, זו הוצאה רגילה')); }
     return '';
   }).join('');
-  return win(T('לבדיקה ידנית'), html || `<p class="small">${T('אין כרגע מה לבדוק.')}</p>`, T('{n} פריטים', { n: items.length }));
+  return `<div class="stack16">${quickPanel()}${win(T('לבדיקה ידנית'), html || `<p class="small">${T('אין כרגע מה לבדוק.')}</p>`, T('{n} פריטים', { n: items.length }))}</div>`;
 }
 
 /* ---------- savings opportunities ---------- */
@@ -593,7 +708,7 @@ function vBudget() {
   const ym = ui.ym, v = MP.budgetView(st, ym), b = st.settings.budgets || {}, g = +st.settings.goal || 0;
   const rows = [...MP.CAT_OUT, MP.CAT_NODETAIL].map(c => [c, v.byCat[c] || 0, +b[c] || 0]).filter(r => r[1] || r[2] || MP.CAT_OUT.includes(r[0])).sort((x, y) => y[1] - x[1] || y[2] - x[2]);
   const mx = Math.max(1, ...rows.map(r => Math.max(r[1], r[2])));
-  const cats = rows.map(([c, x, bb]) => { const s = bb ? (x > bb ? 'over' : x > bb * .85 ? 'warn' : '') : ''; return `<div class="crow${x || bb ? '' : ' dim'}" style="--c:${colOf(c)}"><span><i class="sw" style="background:${colOf(c)}"></i>${esc(L(c))}</span><div class="mt"><i class="${s}" style="width:${Math.max(0, x) / mx * 100}%"></i>${bb ? `<u style="inset-inline-start:${Math.min(bb / mx * 100, 99.5)}%"></u>` : ''}</div><span class="cv num">${f0(x)}${bb ? `<small class="${s === 'over' ? 'neg' : 'small'}">${s === 'over' ? T('{a} מעל', { a: f0(x - bb) }) : T('{a} נשאר', { a: f0(bb - x) })}</small>` : ''}</span><label><span class="sr">${T('תקציב ל{c}', { c: esc(L(c)) })}</span><input type="number" min="0" step="any" inputmode="decimal" data-bud="${esc(c)}" value="${bb || ''}" placeholder="${T('תקציב')}"></label></div>`; }).join('');
+  const cats = rows.map(([c, x, bb]) => { const s = bb ? (x > bb ? 'over' : x > bb * .85 ? 'warn' : '') : ''; return `<div class="crow${x || bb ? '' : ' dim'}" style="--c:${colOf(c)}"><span>${cic(c)}${esc(L(c))}</span><div class="mt"><i class="${s}" style="width:${Math.max(0, x) / mx * 100}%"></i>${bb ? `<u style="inset-inline-start:${Math.min(bb / mx * 100, 99.5)}%"></u>` : ''}</div><span class="cv num">${f0(x)}${bb ? `<small class="${s === 'over' ? 'neg' : 'small'}">${s === 'over' ? T('{a} מעל', { a: f0(x - bb) }) : T('{a} נשאר', { a: f0(bb - x) })}</small>` : ''}</span><label><span class="sr">${T('תקציב ל{c}', { c: esc(L(c)) })}</span><input type="number" min="0" step="any" inputmode="decimal" data-bud="${esc(c)}" value="${bb || ''}" placeholder="${T('תקציב')}"></label></div>`; }).join('');
   const ms = [...Array(6)].map((_, k) => MP.addM(ym, k - 5)), TT = ms.map(m => [m, MP.budgetView(st, m)]), tm = Math.max(1, ...TT.map(([, t]) => Math.max(t.inc, t.exp)));
   const trend = TT.map(([m, t]) => `<div class="trow"><span>${esc(new Date(+m.slice(0, 4), +m.slice(5) - 1, 1).toLocaleDateString(LOC, { month: 'short', year: '2-digit' }))}</span><div class="tb"><i class="ti" style="width:${t.inc / tm * 100}%"></i><i class="to" style="width:${t.exp / tm * 100}%"></i></div><span class="cv num ${t.net < 0 ? 'neg' : ''}">${t.inc || t.exp ? sgn0(t.net) : '–'}</span></div>`).join('');
   let n = 0, w = 0; for (const [c, x] of Object.entries(v.byCat)) (MP.NEEDS.includes(c) ? n += x : w += x);
@@ -960,6 +1075,12 @@ document.addEventListener('click', e => {
     if (gone) toast(T('נמחק: {d}', { d: gone.desc }), T('ביטול'), () => { if (gone.fp) { st.deletedFps = st.deletedFps.filter(f => f !== gone.fp); st.txns.push(gone); } else st.plans.push(gone); MP.reconcile(st); save(); render(); });
     return;
   }
+  if (d.ins) { MP.dismissInsight(st, d.ins, TODAY); save(); render(); return; }
+  if (d.qok) { MP.confirmTxn(st, d.qok); save(); render(); return; }
+  if (d.qskip) { (ui.qskip = ui.qskip || []).push(d.qskip); render(); return; }
+  if (d.qreset) { ui.qskip = []; render(); return; }
+  if (d.qall) { const ids = MP.quickList(st, TODAY).map(t => t.id); MP.confirmTxn(st, ids); save(); render(); toast(T('{n} תנועות אושרו.', { n: ids.length }), T('ביטול'), () => { for (const t of st.txns) if (ids.includes(t.id)) delete t.ok; save(); render(); }); return; }
+  if (d.qc) { const [id, c] = d.qc.split('|'), t = st.txns.find(x => x.id === id); if (!t) return; if (c === t.cat) { MP.confirmTxn(st, id); save(); render(); } else learnCat(id, c); return; }
   if (d.res) { const [id, type, val] = d.res.split('|'); MP.resolve(st, id, type, val); save(); render(); return; }
   if (d.op) {
     const [id, status] = d.op.split('|'), o = MP.opportunities(st, TODAY).ops.find(x => x.id === id);
@@ -1011,9 +1132,9 @@ document.addEventListener('click', e => {
     case 'm-1': ui.ym = MP.addM(ui.ym, -1); render(); break;
     case 'm+1': ui.ym = MP.addM(ui.ym, 1); render(); break;
     case 'do-import': doImport(); break;
-    case 'cancel-import': ui.imp = ui.bud = ui.src = null; render(); break;
+    case 'cancel-import': ui.imp = ui.bud = ui.src = null; nextFile(); break;
     case 'do-budget': doBudget(); break;
-    case 'close-rep': ui.rep = null; render(); break;
+    case 'close-rep': ui.reps = null; render(); break;
     case 'add-acc': { const n = $('#naN').value.trim(); if (!n) { $('#naN').focus(); return; } MP.addAccount(st, { name: n, type: $('#naT').value, cur: st.settings.cur }); save(); render(); break; }
     case 'goal20': { const v = MP.budgetView(st, ui.ym); if (!v.inc) { toast(T('אין הכנסות בחודש הזה.')); return; } st.settings.goal = Math.round(v.inc * .2 / 10) * 10; save(); render(); break; }
     case 'save-settings': {
@@ -1040,13 +1161,14 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
-  if (t.id === 'file') { handleFile(t.files[0]); return; }
+  if (t.id === 'file') { handleFiles(t.files); t.value = ''; return; }
   if (t.id === 'bload') { if (t.files[0]) restore(t.files[0]); return; }
   if (t.name === 'dir' && t.form && t.form.id === 'man') { t.form.cat.innerHTML = (t.value === 'in' ? MP.CAT_IN : MP.CAT_OUT).map(c => `<option value="${esc(c)}">${esc(L(c))}</option>`).join(''); return; }
+  if (d.qsel) { if (t.value) learnCat(d.qsel, t.value); return; }
   if (d.cat) {
     const id = d.cat, cat = t.value, tx = st.txns.find(x => x.id === id);
-    MP.setCategory(st, id, cat, false); save(); render();
-    if (tx) toast(T('הקטגוריה עודכנה ל"{c}".', { c: L(cat) }), T('החל על כל "{d}"', { d: tx.desc.slice(0, 24) }), () => { MP.setCategory(st, id, cat, true); save(); render(); toast(T('הכלל נשמר, וגם תנועות עתידיות מבית העסק הזה יסווגו כך.')); });
+    if (tx) { learnCat(id, cat); return; }
+    MP.setCategory(st, id, cat, false); save(); render(); toast(T('הקטגוריה עודכנה ל"{c}".', { c: L(cat) }));
     return;
   }
   if (d.map) { const I = ui.imp; I.map[d.map] = ['mode', 'sign', 'dfmt', 'cur'].includes(d.map) ? t.value : +t.value; render(); return; }
@@ -1095,9 +1217,11 @@ document.addEventListener('submit', e => {
   MP.addManual(st, { acc: F.get('acc'), date, amount: dir === 'in' ? a : -a, cur: F.get('cur'), cat: dir === 'in' ? (MP.CAT_IN.includes(F.get('cat')) ? F.get('cat') : 'הכנסה אחרת') : F.get('cat'), desc: (F.get('desc') || '').trim(), n: dir === 'in' ? 1 : n, rec: F.get('rec') === 'on' }, new Date().toISOString());
   save(); ui.ym = date.slice(0, 7); render(); toast(n > 1 && dir !== 'in' ? T('נוספה קנייה ב-{n} תשלומים.', { n }) : T('התנועה נוספה.'));
 });
-document.addEventListener('dragover', e => { const z = e.target.closest && e.target.closest('#drop'); if (z) { e.preventDefault(); z.classList.add('over'); } });
-document.addEventListener('dragleave', e => { const z = e.target.closest && e.target.closest('#drop'); if (z) z.classList.remove('over'); });
-document.addEventListener('drop', e => { const z = e.target.closest && e.target.closest('#drop'); if (z) { e.preventDefault(); handleFile(e.dataTransfer.files[0]); } });
+/* files can be dropped anywhere in the app, not only on the box */
+const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+document.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); document.body.classList.add('dragging'); const z = e.target.closest && e.target.closest('#drop'); if (z) z.classList.add('over'); });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dragging'); const z = e.target.closest && e.target.closest('#drop'); if (z) z.classList.remove('over'); });
+document.addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); document.body.classList.remove('dragging'); handleFiles(e.dataTransfer.files); });
 
 let startLang = 'he'; try { startLang = localStorage.getItem(LK + 'lang') || ((navigator.language || '').startsWith('he') ? 'he' : 'he'); } catch (e) { }
 gsReturn(); setLang(startLang); load(); render(); refreshBank(); gsStart();
