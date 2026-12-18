@@ -388,7 +388,7 @@
   "כרית הביטחון היא הסכום שתמיד יישאר בעו\"ש, והיא מורדת מהסכום הפנוי להקצאה.": "The safety cushion is the amount that always stays in checking, and it is taken off the free-to-allocate amount.",
   "שמירה": "Save",
   "גיבוי והעברה": "Backup and transfer",
-  "הנתונים נשמרים רק במכשיר הזה. קובץ גיבוי מאפשר להעביר אותם למחשב אחר, לדפדפן אחר, או בין האתר לתוכנה.": "Your data is saved only on this device. A backup file lets you move it to another computer, another browser, or between the website and the program.",
+  "הנתונים נשמרים רק במכשיר הזה. קובץ גיבוי מאפשר להעביר אותם למחשב אחר, לטלפון או לדפדפן אחר.": "Your data is saved only on this device. A backup file lets you move it to another computer, phone or browser.",
   "שמירת גיבוי": "Save backup",
   "טעינת גיבוי": "Load backup",
   "משק בית לדוגמה": "Sample household",
@@ -520,8 +520,6 @@
   "חיבור לא רשמי, על אחריותכם": "Unofficial connection, at your own risk",
   "הבנקים לא מציעים חיבור רשמי לאנשים פרטיים. התוכנה נכנסת לאתר הבנק בשמכם עם שם המשתמש והסיסמה שלכם, בחלון דפדפן נסתר במחשב הזה, בעזרת הספרייה החופשית israeli-bank-scrapers. זה עלול להפסיק לעבוד כשהבנק משנה את האתר, וייתכן שתנאי השימוש של הבנק לא מתירים זאת.": "Banks don't offer an official connection to private people. The program logs in to the bank's website for you with your own username and password, in a hidden browser window on this computer, using the free israeli-bank-scrapers library. It may stop working when the bank changes its website, and the bank's terms of use may not allow it.",
   "פרטי הכניסה מוצפנים בהצפנה של Windows ונשמרים רק במחשב הזה. הם נשלחים רק לאתר הבנק עצמו, ולא לשום מקום אחר. הם לא נכללים בקובץ הגיבוי.": "Your login details are encrypted with Windows' own protection and kept only on this computer. They are sent only to the bank's own website and nowhere else. They are not included in the backup file.",
-  "בתוכנה ל-Windows אפשר לחבר בנק או כרטיס אשראי, והתנועות יורדות לבד בלחיצה על \"סנכרון עכשיו\". באתר מייבאים קובץ CSV מהבנק.": "In the Windows program you can connect a bank or credit card, and transactions download by themselves when you click \"Sync now\". On the website, import a CSV file from your bank.",
-  "הורדת התוכנה ל-Windows": "Download the Windows program",
   "צריך להזין פרטי כניסה": "Login details needed",
   "הסנכרון האחרון נכשל": "Last sync failed",
   "סונכרן {d}": "Synced {d}",
@@ -574,6 +572,9 @@
   "פותח את אתר הבנק…": "Opening the bank's website…",
   "נכנס לחשבון…": "Logging in…",
   "נכנס. מוריד תנועות…": "Logged in. Downloading transactions…",
+  "באתר מייבאים את התנועות מקובץ CSV שמורידים מאתר הבנק או חברת האשראי.": "On the website, import your transactions from a CSV file you download from your bank or card company's website.",
+  "קיצור דרך לאתר": "Shortcut to the website",
+  "אפשר להוסיף את האתר למסך הבית או למחשב כמו אפליקציה, בלי להוריד שום תוכנה (בכרום או Edge: כפתור \"התקנה\" למעלה, או בתפריט › \"התקנת אפליקציה\"; באייפון: שיתוף › \"הוספה למסך הבית\").": "You can add the website to your home screen or computer like an app, without downloading any program (in Chrome or Edge: the \"Install\" button at the top, or menu › \"Install app\"; on iPhone: Share › \"Add to Home Screen\").",
   "הכניסה נכשלה": "Login failed",
   "הבנק מבקש להחליף סיסמה": "The bank asks for a password change",
   "מסיים…": "Finishing…",
@@ -590,11 +591,7 @@
   "סנכרון אחר עדיין רץ. חכו שיסתיים.": "Another sync is still running. Wait for it to finish.",
   "הסנכרון נכשל. ייתכן שאתר הבנק השתנה והחיבור הלא-רשמי צריך עדכון. בינתיים אפשר לייבא קובץ CSV מהבנק.": "The sync failed. The bank's website may have changed and the unofficial connection needs an update. Meanwhile you can import a CSV file from the bank.",
   "התקנה": "Install",
-  "הורדה ל-Windows": "Download for Windows",
-  "התוכנה ל-Windows יכולה גם להוריד תנועות מהבנק לבד": "The Windows program can also download transactions from your bank by itself",
   "התקנת האתר כאפליקציה במכשיר הזה": "Install the website as an app on this device",
-  "התקנה במחשב": "Install on your computer",
-  "התוכנה ל-Windows עובדת בלי דפדפן ויכולה להוריד תנועות מהבנק ומכרטיסי האשראי לבד. אפשר גם להתקין את האתר כאפליקציה (בכרום או Edge: כפתור \"התקנה\" למעלה, או בתפריט › \"התקנת אפליקציה\"). האתר המותקן לא מתחבר לבנק.": "The Windows program works without a browser and can download transactions from your bank and credit cards by itself. You can also install the website as an app (in Chrome or Edge: the \"Install\" button at the top, or menu › \"Install app\"). The installed website doesn't connect to banks."
 };
   if (typeof module !== 'undefined' && module.exports) module.exports = MP_EN;
   if (root) root.MP_EN = MP_EN;

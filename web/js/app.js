@@ -143,7 +143,7 @@ function render() {
   $('#demo').hidden = !st.demo;
   $('#stat').textContent = T('סכומים ב{cur} · היום {d}', { cur: T(CURS[st.settings.cur] || st.settings.cur), d: dHe(TODAY) });
   $('#foot').textContent = window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
-  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.8.0' });
+  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.8.1' });
   const cur = $(`#tabs [data-go="${ui.view}"] [data-t]`); $('#ptitle').textContent = !st.accounts.length && ui.view === 'home' ? T('ברוכים הבאים') : cur ? cur.textContent : '';
   $('#foot').hidden = !st.accounts.length && ui.view === 'home'; document.body.classList.toggle('empty', !st.accounts.length);
   const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, goals: vGoals, budget: vBudget, accounts: vAccounts, planning: () => '' }[ui.view] || vHome;
@@ -567,7 +567,6 @@ function vAccounts() {
 
 /* ---------- automatic bank sync (Windows program only) ---------- */
 const BANK = window.moneyplanBank || null;
-const RELEASES = 'https://github.com/ed5747970/EliFintech/releases';
 const STEP = { INITIALIZING: 'מכין את הדפדפן…', START_SCRAPING: 'פותח את אתר הבנק…', LOGGING_IN: 'נכנס לחשבון…', LOGIN_SUCCESS: 'נכנס. מוריד תנועות…', LOGIN_FAILED: 'הכניסה נכשלה', CHANGE_PASSWORD: 'הבנק מבקש להחליף סיסמה', END_SCRAPING: 'מסיים…', TERMINATING: 'סוגר את הדפדפן…' };
 const ERR = {
   INVALID_PASSWORD: 'הבנק דחה את פרטי הכניסה. בדקו את שם המשתמש והסיסמה ועדכנו אותם.',
@@ -587,7 +586,7 @@ const when = s => s ? new Date(s).toLocaleString(LOC, { day: 'numeric', month: '
 const UNOFFICIAL = () => `<div class="finding" style="background:var(--warn-soft);border-color:transparent"><div class="dot" style="background:var(--warn)"></div><div class="body small" style="color:var(--ink)"><b>${T('חיבור לא רשמי, על אחריותכם')}</b><br>${T('הבנקים לא מציעים חיבור רשמי לאנשים פרטיים. התוכנה נכנסת לאתר הבנק בשמכם עם שם המשתמש והסיסמה שלכם, בחלון דפדפן נסתר במחשב הזה, בעזרת הספרייה החופשית israeli-bank-scrapers. זה עלול להפסיק לעבוד כשהבנק משנה את האתר, וייתכן שתנאי השימוש של הבנק לא מתירים זאת.')}<br>${T('פרטי הכניסה מוצפנים בהצפנה של Windows ונשמרים רק במחשב הזה. הם נשלחים רק לאתר הבנק עצמו, ולא לשום מקום אחר. הם לא נכללים בקובץ הגיבוי.')}</div></div>`;
 
 function bankWin() {
-  if (!BANK) return win(T('חיבור אוטומטי לבנק'), `<p class="small">${T('בתוכנה ל-Windows אפשר לחבר בנק או כרטיס אשראי, והתנועות יורדות לבד בלחיצה על "סנכרון עכשיו". באתר מייבאים קובץ CSV מהבנק.')} <a href="${RELEASES}/latest" target="_blank" rel="noopener">${T('הורדת התוכנה ל-Windows')}</a></p>`);
+  if (!BANK) return win(T('חיבור אוטומטי לבנק'), `<p class="small">${T('באתר מייבאים את התנועות מקובץ CSV שמורידים מאתר הבנק או חברת האשראי.')}</p>`);
   const info = ui.bankInfo || {};
   const rows = st.conns.map(c => {
     const accs = Object.values(c.accMap || {}).filter(id => st.accounts.some(a => a.id === id)).map(accName);
@@ -684,9 +683,9 @@ function openSettings() {
     <label>${T('כרית ביטחון בעו"ש')}<input id="sBuf" type="number" min="0" step="any" value="${s.buffer || ''}" placeholder="0"></label></div>
     <p class="small" style="margin-top:6px">${T('שער ההמרה משמש רק לתנועות שנרשמו במטבע אחר.')} <a href="https://www.boi.org.il/roles/markets/exchangerates/" target="_blank" rel="noopener">${T('שערים יציגים של בנק ישראל')}</a>. ${fx.last ? `<button type="button" class="link" data-act="fx-fill">${T('מילוי לפי השערים העדכניים')}</button>. ` : ''}${T('כרית הביטחון היא הסכום שתמיד יישאר בעו"ש, והיא מורדת מהסכום הפנוי להקצאה.')}</p>
     <div class="row" style="margin-top:12px"><button class="pri" data-act="save-settings">${T('שמירה')}</button><button data-act="close">${T('סגירה')}</button></div>
-    <div class="sect"><b>${T('גיבוי והעברה')}</b><p class="small">${T('הנתונים נשמרים רק במכשיר הזה. קובץ גיבוי מאפשר להעביר אותם למחשב אחר, לדפדפן אחר, או בין האתר לתוכנה.')}</p>
+    <div class="sect"><b>${T('גיבוי והעברה')}</b><p class="small">${T('הנתונים נשמרים רק במכשיר הזה. קובץ גיבוי מאפשר להעביר אותם למחשב אחר, לטלפון או לדפדפן אחר.')}</p>
       <div class="row" style="margin-top:8px"><button data-act="backup">${T('שמירת גיבוי')}</button><label class="btn" style="color:var(--ink)">${T('טעינת גיבוי')}<input id="bload" type="file" accept=".json,application/json" hidden></label></div></div>
-    ${window.moneyplanDesktop ? '' : `<div class="sect"><b>${T('התקנה במחשב')}</b><p class="small">${T('התוכנה ל-Windows עובדת בלי דפדפן ויכולה להוריד תנועות מהבנק ומכרטיסי האשראי לבד. אפשר גם להתקין את האתר כאפליקציה (בכרום או Edge: כפתור "התקנה" למעלה, או בתפריט › "התקנת אפליקציה"). האתר המותקן לא מתחבר לבנק.')}</p><div class="row" style="margin-top:8px"><a class="btn" href="${RELEASES}/latest" target="_blank" rel="noopener">${T('הורדה ל-Windows')}</a></div></div>`}
+    ${window.moneyplanDesktop ? '' : `<div class="sect"><b>${T('קיצור דרך לאתר')}</b><p class="small">${T('אפשר להוסיף את האתר למסך הבית או למחשב כמו אפליקציה, בלי להוריד שום תוכנה (בכרום או Edge: כפתור "התקנה" למעלה, או בתפריט › "התקנת אפליקציה"; באייפון: שיתוף › "הוספה למסך הבית").')}</p></div>`}
     <div class="sect"><b>${T('משק בית לדוגמה')}</b><p class="small">${T('טוען נתונים פיקטיביים: שני חשבונות, כרטיס אשראי, משכורות, שכירות, משכנתא, זיכוי וקנייה ב-12 תשלומים. הנתונים שלכם יימחקו.')}</p><div class="row" style="margin-top:8px"><button data-act="demo">${T('טעינת הדוגמה')}</button></div></div>
     <div class="sect"><b>${T('מחיקת כל הנתונים')}</b><p class="small">${T('מוחק את כל החשבונות, התנועות וההגדרות במכשיר הזה. אי אפשר לבטל.')}</p><div class="row" style="margin-top:8px"><button data-act="wipe" id="wipe">${T('מחק הכול')}</button></div></div>`);
 }
@@ -865,10 +864,9 @@ if (fxDue()) fxRefresh();
 setInterval(() => { if (!document.hidden) fxRefresh(); }, FX_EVERY);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && fxDue()) fxRefresh(); });
 window.addEventListener('online', () => fxRefresh());
-/* website only: install as an app, and a link to the Windows program (which can also sync banks) */
+/* website only: offer to install the site as an app (PWA) */
 let instEvt = null;
 if (!window.moneyplanDesktop) {
-  $('#dlBtn').hidden = false; $('#dlBtn').title = T('התוכנה ל-Windows יכולה גם להוריד תנועות מהבנק לבד');
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; $('#instBtn').hidden = false; $('#instBtn').title = T('התקנת האתר כאפליקציה במכשיר הזה'); });
   window.addEventListener('appinstalled', () => { instEvt = null; $('#instBtn').hidden = true; });
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
