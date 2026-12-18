@@ -113,3 +113,33 @@ test('every text of the assistant has an English version', () => {
   for (const k of A.HELP()) if (EN[k] === undefined) missing.push('help: ' + k);
   assert.deepEqual(missing, []);
 });
+
+test('a small bare number is a count, not money ("2 דירות")', () => {
+  assert.deepEqual(items('יש לי 2 דירות'), []);
+  assert.equal(items('עמלה 5 ₪')[0].amount, 5);
+  const st = MP.newState(), e = new A.Engine();
+  e.handle(MP, st, 'המשכורת שלי 9,000', TODAY, fmt);
+  e.handle(MP, st, '5', TODAY, fmt);                 /* the salary day still takes a small number */
+  assert.equal(st.txns[0].date, '2026-12-05');
+});
+
+test('"go over what I uploaded": a summary, then one question per unclear business, learnt for similar ones', () => {
+  const S = require('../web/js/sample.js');
+  const st = MP.newState(), hh = S.makeHousehold(TODAY, 'he'), ids = {};
+  for (const a of hh.accounts) ids[a.key] = MP.addAccount(st, { name: a.name, type: a.type, last4: a.last4 }).id;
+  for (const a of hh.accounts) if (a.payFrom) st.accounts.find(x => x.id === ids[a.key]).payFrom = ids[a.payFrom];
+  for (const f of hh.files) { const an = MP.analyze(f.csv); MP.importRows(st, ids[f.acc], an, an.map, f.name, f.csv); }
+  const odd = st.txns.filter(t => t.imp && t.amount < 0 && t.kind === 'normal').slice(0, 3);
+  for (const t of odd) t.desc = 'ק.ש. שירותים בעמ';
+  MP.reconcile(st);
+  const e = new A.Engine();
+  assert.equal(A.parse('יכול לעבור על מה שהעליתי רק לברר את הנתונים?', TODAY).cmd, 'review');
+  let r = e.handle(MP, st, 'יכול לעבור על מה שהעליתי רק לברר את הנתונים?', TODAY, fmt);
+  assert.equal(r.kind, 'review'); assert.match(r.lines[0], /140 תנועות/);
+  assert.match(r.ask, /ק\.ש\. שירותים/); assert.ok(r.opts.some(o => o.value === 'skip'));
+  r = e.handle(MP, st, 'זה הגן של הילדים', TODAY, fmt);
+  assert.ok(r.changed);
+  assert.ok(odd.every(t => t.cat === 'חינוך וילדים' && t.ok));
+  assert.equal(MP.guessCat('ק.ש. שירותים בעמ', -100, st.rules), 'חינוך וילדים');   /* learnt for next time */
+  assert.equal(r.ask, null); assert.match(r.lines.at(-1), /סיימנו/);
+});
