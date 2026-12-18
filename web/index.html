@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://boi.org.il https://www.boi.org.il https://api.frankfurter.dev https://open.er-api.com; manifest-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://boi.org.il https://www.boi.org.il https://api.frankfurter.dev https://open.er-api.com; manifest-src 'self'; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Money Plan · תוכנית כסף</title>
 <meta name="description" content="ניהול כסף וחיסכון למשק הבית: כמה כסף באמת פנוי, תחזית תזרים ופעולות שחוסכות כסף. הנתונים נשמרים במכשיר שלך.">
@@ -239,6 +239,12 @@ td.empty{color:var(--quiet);text-align:center;padding:24px}
 .mets-sm .met{padding:12px 16px}.mets-sm .met-v{font-size:18px}
 .pv-chart{padding:4px 4px 0}
 body.empty .pagehead{display:none}
+.gic{width:18px;height:18px;flex:0 0 18px}
+.gbtn{background:#fff;border:1px solid #747775;color:#1f1f1f;font-weight:500;gap:10px}.gbtn:hover{background:#f6f8fb}
+.gside{background:#fff;border:1px solid var(--grid);color:var(--ink);font-weight:500;gap:8px;font-size:13px}
+.gside[data-st=reauth],.gside[data-st=err]{border-color:#e0a100;background:#fff8e6}
+.land-g{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:16px}
+.gs-cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.gs-cmp>div{display:grid;gap:4px;padding:12px;border:1px solid var(--line);border-radius:12px}
 /* responsive */
 @media(max-width:1100px){.mets{grid-template-columns:repeat(2,minmax(0,1fr))}.mets .met:nth-child(3){border-inline-start:0}.mets .met:nth-child(n+3){border-top:1px solid var(--line)}.dgrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){
@@ -286,20 +292,21 @@ body.empty .pagehead{display:none}
     <button data-act="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span data-t="הגדרות">הגדרות</span></button>
   </nav>
   <section class="fx" id="fx" aria-live="polite" aria-label="שערי מטבע"></section>
-  <div class="sidecta"><button data-act="install" id="instBtn" hidden data-t="התקנה">התקנה</button></div>
+  <div class="sidecta"><button data-act="gs" id="gsBtn" class="gside" hidden></button><button data-act="install" id="instBtn" hidden data-t="התקנה">התקנה</button></div>
   <button class="langb" data-act="lang" id="langBtn" lang="en"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18"/></svg><span id="langTxt">English</span></button>
 </aside>
 <div class="content">
 <header class="pagehead"><h1 id="ptitle"></h1><p class="small" id="stat"></p></header>
 <div class="sbar" id="demo" hidden><span data-t="אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.">אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.</span><button class="link" data-act="clear-demo" data-t="יציאה מהדוגמה">יציאה מהדוגמה</button></div>
 <main id="view"></main>
-<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.9.0</p></footer>
+<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.10.0</p></footer>
 </div>
 </div>
 <div class="ov" id="ov" hidden><div class="md" role="dialog" aria-modal="true" id="md"></div></div>
 <div class="toast" id="toast" hidden><span id="tt"></span><button id="tb" type="button"></button></div>
 <script src="js/i18n.js"></script>
 <script src="js/core.js"></script>
+<script src="js/gsync.js"></script>
 <script src="js/xlsx.js"></script>
 <script src="js/sample.js"></script>
 <script src="js/planning.js"></script>
