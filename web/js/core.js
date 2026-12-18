@@ -857,6 +857,179 @@ MP.markAction = function (st, id, status, today, o) {
 };
 
 /* ---------- migration from version 1 (one list of entries per month) ---------- */
+/* ---------- smart import: which account a file belongs to, so it can be imported without questions ---------- */
+/* hints from the file name and the first rows: the card's last 4 digits and the bank or card company */
+const HINT_ORG = [
+  ['hapoalim', /פועלים|hapoalim|poalim/i], ['leumi', /לאומי(?! קארד)|leumi(?! ?card)/i], ['mizrahi', /מזרחי|טפחות|mizrahi|tefahot/i],
+  ['discount', /דיסקונט|discount/i], ['mercantile', /מרכנתיל|mercantile/i], ['beinleumi', /הבינלאומי|beinleumi|fibi/i],
+  ['otsarHahayal', /אוצר החייל|otsar/i], ['massad', /מסד|massad/i], ['yahav', /יהב|yahav/i], ['oneZero', /וואן זירו|one ?zero/i],
+  ['max', /(^|[^\p{L}])(max|מקס)([^\p{L}]|$)|לאומי ?קארד|leumi ?card/iu], ['visaCal', /כאל|(^|[^\p{L}])cal([^\p{L}]|$)|visa ?cal/iu],
+  ['isracard', /ישראכרט|isracard/i], ['amex', /אמריקן אקספרס|american express|amex/i]
+];
+MP.fileHints = function (fileName, rows) {
+  const name = String(fileName || '').replace(/\.[a-z0-9]{2,5}$/i, '');
+  /* title lines above the table (few filled cells), not the transactions themselves, which name other companies */
+  const top = (rows || []).slice(0, 12).filter(r => (r || []).filter(c => String(c).trim()).length <= 2).map(r => r.join(' ')).join(' \n ').slice(0, 2000);
+  const cardWord = /כרטיס|card|ויזה|visa|מאסטר|master|מקס|max|כאל|ישראכרט|isracard|amex|דיינרס|diners|אשראי|credit/i;
+  let last4 = '';
+  const nm = name.match(/(?:^|\D)(\d{4})(?!\d)/);
+  if (nm && !/^(19|20)\d\d$/.test(nm[1])) last4 = nm[1];
+  if (!last4) { const m = top.match(/(?:כרטיס|card|מסתיים ב|ending( in)?|\*{2,}|x{2,})[^\d\n]{0,20}?(\d{4})(?!\d)/i); if (m && cardWord.test(top)) last4 = m[2]; }
+  if (!last4) { const m = top.match(/(?:חשבון|account)(?:\s*(?:מס(?:פר|')?|no\.?|number|#))?\s*[:#]?\s*([\d][\d -]{3,})/i); if (m) { const d = m[1].replace(/\D/g, ''); if (d.length >= 4) last4 = d.slice(-4); } }
+  let org = '';
+  for (const [k, re] of HINT_ORG) if (re.test(name) || re.test(top)) { org = k; break; }
+  return { last4, org, card: !!last4 && cardWord.test(name + ' ' + top) };
+};
+/* decide where a file of transactions goes. sure = import it without showing the column screen */
+MP.autoPlan = function (st, an, fileName, rows) {
+  const h = MP.fileHints(fileName, rows), names = an.names.join('|'), map = { ...an.map };
+  const res = MP.buildRows(an, map);
+  const okCols = map.date > -1 && (map.amount > -1 || (map.debit > -1 && map.credit > -1)) && map.desc > -1;
+  const okRows = res.rows.length >= 1 && res.errors.length <= Math.max(2, res.rows.length * 0.1);
+  const kind = h.card ? 'card' : an.kind;
+  const plan = { hints: h, kind, map, rows: res.rows.length, errors: res.errors.length, acc: null, create: null, sure: false, why: '' };
+  const sameHdr = st.accounts.filter(a => a.map && a.map.names === names);
+  if (sameHdr.length) { const { names: _n, ...mm } = sameHdr[0].map; plan.map = mm; }
+  if (h.last4) {
+    const a = st.accounts.find(x => x.last4 === h.last4);
+    if (a) { plan.acc = a.id; plan.why = 'last4'; }
+    else {
+      const bare = sameHdr.filter(x => !x.last4);
+      if (bare.length === 1 && sameHdr.length === 1) { plan.acc = bare[0].id; plan.setLast4 = h.last4; plan.why = 'header'; }
+      else plan.create = { type: kind, last4: h.last4, org: h.org };
+    }
+  } else if (sameHdr.length === 1) { plan.acc = sameHdr[0].id; plan.why = 'header'; }
+  else if (!sameHdr.length) {
+    const same = st.accounts.filter(a => a.type === kind);
+    if (!same.length) plan.create = { type: kind, last4: '', org: h.org };
+    else if (same.length === 1 && !same[0].map) { plan.acc = same[0].id; plan.why = 'only'; }
+    /* every account of this kind already has its own file layout, and this one is different: a new account */
+    else if (same.every(a => a.map && a.map.names)) plan.create = { type: kind, last4: '', org: h.org };
+  }
+  if (plan.create) {
+    const org = h.org ? MP.bankName(h.org) : '';
+    plan.create.name = kind === 'card' ? (h.last4 ? T('כרטיס {n}', { n: h.last4 }) : T('כרטיס אשראי')) + (org && MP.BANKS[h.org].kind === 'card' ? ' · ' + org : '')
+      : (MP.BANKS[h.org] && MP.BANKS[h.org].kind === 'bank' ? T('עו"ש {bank}', { bank: org }) : T('חשבון עו"ש'));
+    plan.why = 'new';
+  }
+  plan.sure = okCols && okRows && !!(plan.acc || plan.create);
+  return plan;
+};
+
+/* ---------- "what's new": automatic insights for the home screen ---------- */
+const FLEX_SKIP = new Set(['דיור', 'משכנתא והלוואות', 'חשבונות ותקשורת', 'ביטוחים', 'חינוך וילדים', 'מיסים ואגרות', 'עמלות וריבית', 'מנויים', 'תרומות', CAT_NODETAIL]);
+const FIXED_CATS = ['מנויים', 'חשבונות ותקשורת', 'ביטוחים', 'דיור', 'חינוך וילדים', 'בריאות', 'משכנתא והלוואות'];
+const SPEND_KINDS = ['normal', 'refund', 'card_nodetail'];
+/* months that have spending data, newest first, not after today */
+const spendMonths = (st, today) => [...new Set(st.txns.filter(t => t.amount < 0 && t.date <= today && SPEND_KINDS.includes(t.kind)).map(t => ymOf(t.date)))].sort().reverse();
+MP.insights = function (st, today) {
+  const out = [], cur = st.settings.cur, ym = ymOf(today), months = spendMonths(st, today);
+  const latest = st.txns.reduce((m, t) => t.date <= today && t.date > m ? t.date : m, '');
+  const cm = months[0] === ym ? ym : months[0];
+  const prev = months.filter(m => m < cm).slice(0, 3);
+  /* 1. categories above their usual level */
+  if (cm && prev.length >= 2) {
+    const now = MP.budgetView(st, cm).byCat, past = prev.map(m => MP.budgetView(st, m).byCat);
+    const partial = cm === ym, frac = partial ? Math.min(1, +today.slice(8) / dim(+ym.slice(0, 4), +ym.slice(5))) : 1;
+    let less = 0;
+    for (const c of CAT_OUT) {
+      const avg = sum(past, b => b[c] || 0) / past.length, x = now[c] || 0;
+      if (x > avg * 1.25 && x - avg >= 150) out.push({ id: 'cat|' + c, type: 'spike', tone: 'warn', cat: c, amount: round2(x - avg), title: T('{c}: {a} יותר מהרגיל', { c: T(c), a: fmtN(x - avg, cur) }), text: partial ? T('החודש כבר יצאו {x}, והממוצע ב-{n} החודשים הקודמים הוא {avg} לחודש שלם.', { x: fmtN(x, cur), n: past.length, avg: fmtN(avg, cur) }) : T('ב{m} יצאו {x}, לעומת ממוצע של {avg} ב-{n} החודשים שלפני.', { m: monthLabel(cm), x: fmtN(x, cur), avg: fmtN(avg, cur), n: past.length }), go: 'budget' });
+      if (!partial) less += avg - x;
+    }
+    const tot = b => sum(Object.values(b)), avgTot = sum(past, tot) / past.length, nowTot = tot(now);
+    if (!partial && avgTot > 0 && nowTot < avgTot * 0.92) out.push({ id: 'less|' + cm, type: 'good', tone: 'good', amount: round2(avgTot - nowTot), title: T('כל הכבוד: ב{m} הוצאתם {a} פחות מהרגיל', { m: monthLabel(cm), a: fmtN(avgTot - nowTot, cur) }), text: T('ההוצאות היו {x}, לעומת ממוצע של {avg}. זה זמן טוב להעביר את ההפרש לחיסכון.', { x: fmtN(nowTot, cur), avg: fmtN(avgTot, cur) }), go: 'goals' });
+  }
+  /* 2. fixed charges that went up */
+  for (const s of st._series || []) {
+    if (s.sign > 0 || !s.prev.length || diffDays(s.last.date, today) > 62 || !(s.standing || FIXED_CATS.includes(s.cat) || RE.sub.test(s.desc))) continue;
+    const before = median(s.prev.slice(-3)), now = s.last.amount;
+    if (now > before * 1.04 && now - before >= 3) {
+      const m = toMain(st, now - before, s.last.cur);
+      out.push({ id: 'up|' + s.key + '|' + s.last.date, type: 'priceUp', tone: 'bad', cat: s.cat, amount: round2(m * 12), title: T('{d} התייקר ב-{p}%', { d: s.desc, p: Math.round((now / before - 1) * 100) }), text: T('החיוב עלה מ-{a} ל-{b} בחודש, כלומר {y} בשנה. כדאי להתקשר ולבקש את המחיר הקודם.', { a: fmtN(before, s.last.cur), b: fmtN(now, s.last.cur), y: fmtN(m * 12, cur) }), go: 'tx' });
+    }
+  }
+  /* 3. new subscriptions or standing orders */
+  for (const s of st._series || []) {
+    if (s.sign > 0) continue;
+    const first = st.txns.find(t => t.id === s.ids[0]);
+    /* items the person just told the chat assistant about are not news to them */
+    if (!first || String(first.fp || '').startsWith('chat-') || diffDays(first.date, today) > 70 || !(s.cat === 'מנויים' || RE.sub.test(s.desc) || s.standing)) continue;
+    const m = toMain(st, s.last.amount, s.last.cur);
+    out.push({ id: 'new|' + s.key, type: 'newSub', tone: 'warn', cat: s.cat, amount: round2(m * 12), title: T('חיוב קבוע חדש: {d}', { d: s.desc }), text: T('{a} בחודש מאז {date}, כלומר {y} בשנה. אם הצטרפתם רק לניסיון, זה הזמן לבטל.', { a: fmtN(m, cur), date: dmy(first.date), y: fmtN(m * 12, cur) }), go: 'tx' });
+  }
+  /* 4. charges that look doubled */
+  const dups = st.txns.filter(t => t.review && t.review.type === 'dup');
+  if (dups.length) out.push({ id: 'dup|' + dups.map(t => t.id).sort().join(','), type: 'dup', tone: 'bad', amount: round2(sum(dups, t => Math.abs(toMain(st, t.amount, t.cur)))), title: dups.length === 1 ? T('חיוב אחד נראה כפול') : T('{n} חיובים נראים כפולים', { n: dups.length }), text: T('סכום זהה מאותו מקום בתוך כמה ימים, בסך {a}. בדקו שלא חויבתם פעמיים.', { a: fmtN(sum(dups, t => Math.abs(toMain(st, t.amount, t.cur))), cur) }), go: 'review' });
+  /* 5. bank fees and interest in the last 3 months */
+  const since = addDays(today, -91), fees = st.txns.filter(t => t.amount < 0 && t.date >= since && t.date <= today && t.cat === 'עמלות וריבית' && SPEND_KINDS.includes(t.kind));
+  const feeSum = -sum(fees, t => toMain(st, t.amount, t.cur));
+  if (feeSum >= 30) out.push({ id: 'fees|' + ymOf(today), type: 'fees', tone: 'warn', cat: 'עמלות וריבית', amount: round2(feeSum * 4), title: T('{a} עמלות וריבית ב-3 חודשים', { a: fmtN(feeSum, cur) }), text: T('בשנה זה בערך {y}. אפשר לבקש מהבנק מסלול עמלות זול יותר, או לעבור לבנק דיגיטלי.', { y: fmtN(feeSum * 4, cur) }), go: 'ops' });
+  /* 6. one unusually large purchase this month */
+  if (cm) {
+    const byCat = {};
+    for (const t of st.txns) if (t.amount < 0 && t.kind === 'normal' && t.date <= today && !t.series) (byCat[t.cat] = byCat[t.cat] || []).push(t);
+    let big = null;
+    for (const [c, g] of Object.entries(byCat)) {
+      if (g.length < 4 || FLEX_SKIP.has(c)) continue;
+      const med = median(g.map(t => -toMain(st, t.amount, t.cur)));
+      for (const t of g) { const x = -toMain(st, t.amount, t.cur); if (ymOf(t.date) === cm && x >= 500 && x >= med * 4 && (!big || x > big.x)) big = { t, x, med }; }
+    }
+    if (big) out.push({ id: 'big|' + big.t.id, type: 'big', tone: 'info', cat: big.t.cat, amount: round2(big.x), title: T('הוצאה חריגה: {d}', { d: big.t.desc }), text: T('{a} ב-{date}. קנייה רגילה ב{c} היא בערך {m}.', { a: fmtN(big.x, cur), date: dmy(big.t.date), c: T(big.t.cat), m: fmtN(big.med, cur) }), go: 'tx', ym: ymOf(big.t.date) });
+  }
+  const seen = st.seen || {};
+  const rank = { bad: 0, warn: 1, info: 2, good: 3 };
+  const list = out.filter(x => !seen[x.id]).sort((a, b) => rank[a.tone] - rank[b.tone] || b.amount - a.amount);
+  return { items: list, latest, month: cm || ym };
+};
+MP.dismissInsight = function (st, id, today) { st.seen = st.seen || {}; st.seen[id] = today; const ks = Object.keys(st.seen); if (ks.length > 300) for (const k of ks.slice(0, ks.length - 300)) delete st.seen[k]; };
+const fmtN = (n, c) => { try { return new Intl.NumberFormat(MP.lang === 'en' ? 'en-IL' : 'he-IL', { style: 'currency', currency: c || 'ILS', maximumFractionDigits: 0 }).format(Math.round(n)); } catch (e) { return String(Math.round(n)); } };
+const dmy = s => `${+s.slice(8, 10)}/${+s.slice(5, 7)}`;
+const monthLabel = ym => { try { return new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 1, 1)).toLocaleDateString(MP.lang === 'en' ? 'en-IL' : 'he-IL', { month: 'long', timeZone: 'UTC' }); } catch (e) { return ym; } };
+
+/* ---------- "your week": how much is left to spend this week on day-to-day things ---------- */
+/* day-to-day = categories that are not fixed needs, and not recurring charges. The month's amount is the budget
+   the person set for those categories, or else the average of the last 3 months with data. */
+MP.week = function (st, today) {
+  const ym = ymOf(today), cur = st.settings.cur;
+  const flex = t => t.amount < 0 && SPEND_KINDS.includes(t.kind) && t.kind !== 'card_nodetail' && !t.series && !FLEX_SKIP.has(t.cat);
+  const val = t => -toMain(st, t.amount, t.cur);
+  const months = spendMonths(st, today).filter(m => m < ym).slice(0, 3);
+  const buds = Object.entries(st.settings.budgets || {}).filter(([c]) => !FLEX_SKIP.has(c) && CAT_OUT.includes(c));
+  let budget = 0, basis = '';
+  if (buds.length) { budget = sum(buds, ([, b]) => +b); basis = 'budget'; }
+  else if (months.length) { budget = sum(months, m => sum(st.txns.filter(t => ymOf(t.date) === m && flex(t)), val)) / months.length; basis = 'avg'; }
+  if (!(budget > 0)) return null;
+  const dow = new Date(D(today)).getUTCDay(); /* 0 = Sunday, the first day of the Israeli week */
+  let ws = addDays(today, -dow); if (ws.slice(0, 7) !== ym) ws = ym + '-01';
+  const end = monthEnd(ym), we = addDays(ws, 6) > end ? end : addDays(ws, 6);
+  const inMonth = st.txns.filter(t => ymOf(t.date) === ym && t.date <= today && flex(t));
+  const spentBefore = sum(inMonth.filter(t => t.date < ws), val), spentWeek = sum(inMonth.filter(t => t.date >= ws), val);
+  const daysLeft = diffDays(ws, end) + 1, weekDays = diffDays(ws, we) + 1;
+  const allow = Math.max(0, (budget - spentBefore) * weekDays / daysLeft);
+  const latest = st.txns.reduce((m, t) => t.date <= today && t.date > m ? t.date : m, '');
+  const top = {}; for (const t of inMonth.filter(t => t.date >= ws)) top[t.cat] = (top[t.cat] || 0) + val(t);
+  return { cur, budget: round2(budget), basis, months: months.length, spentMonth: round2(spentBefore + spentWeek), weekStart: ws, weekEnd: we, allow: round2(allow), spent: round2(spentWeek), left: round2(allow - spentWeek), daysLeftWeek: diffDays(today, we) + 1, latest, stale: !latest || latest < ws, top: Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, x]) => ({ cat: c, amount: round2(x) })) };
+};
+
+/* ---------- quick check of new transactions: confirm the category with one tap ---------- */
+MP.quickList = function (st, today) {
+  const A = Object.fromEntries(st.accounts.map(a => [a.id, a]));
+  const latest = st.txns.reduce((m, t) => t.date <= today && t.date > m ? t.date : m, '');
+  const from = latest ? addDays(latest, -45) : today;
+  return st.txns.filter(t => !t.ok && !t.catUser && A[t.acc] && ['normal', 'refund'].includes(t.kind) && t.date >= from && t.date <= today)
+    .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+};
+MP.confirmTxn = function (st, ids) { const s = new Set([].concat(ids)); for (const t of st.txns) if (s.has(t.id)) t.ok = true; };
+/* the categories to offer first for a transaction: its guess, then categories used for similar names, then the common ones */
+MP.catChoices = function (st, t, n = 8) {
+  const list = t.amount > 0 && t.kind !== 'refund' ? CAT_IN : CAT_OUT, cnt = {};
+  for (const x of st.txns) if (x.cat && list.includes(x.cat) && Math.sign(x.amount) === Math.sign(t.amount)) cnt[x.cat] = (cnt[x.cat] || 0) + 1;
+  const order = [t.cat, ...list.slice().sort((a, b) => (cnt[b] || 0) - (cnt[a] || 0))].filter((c, i, a) => c && list.includes(c) && a.indexOf(c) === i);
+  return order.slice(0, n);
+};
+MP.CAT_ICON = { 'דיור': '🏠', 'משכנתא והלוואות': '🏦', 'מזון וסופר': '🛒', 'אוכל בחוץ': '🍽️', 'תחבורה ורכב': '🚗', 'חשבונות ותקשורת': '💡', 'ביטוחים': '🛡️', 'בריאות': '🩺', 'חינוך וילדים': '🎒', 'מנויים': '📺', 'קניות': '🛍️', 'פנאי ונופש': '🎡', 'עמלות וריבית': '🏧', 'מיסים ואגרות': '🧾', 'תרומות': '💝', 'משיכות מזומן': '💵', 'אחר': '📦', 'משכורת': '💼', 'שכירות נכנסת': '🔑', 'קצבאות והחזרים': '↩️', 'הכנסה אחרת': '➕', [CAT_NODETAIL]: '💳' };
+
 const V1CAT = { 'Housing': 'דיור', 'Groceries': 'מזון וסופר', 'Eating out': 'אוכל בחוץ', 'Transport': 'תחבורה ורכב', 'Bills & utilities': 'חשבונות ותקשורת', 'Health & fitness': 'בריאות', 'Debt payments': 'משכנתא והלוואות', 'Subscriptions': 'מנויים', 'Shopping': 'קניות', 'Entertainment': 'פנאי ונופש', 'Other': 'אחר', 'Salary': 'משכורת', 'Side income': 'הכנסה אחרת', 'Other income': 'הכנסה אחרת' };
 /* ---------- live exchange rates (NIS against US dollar and euro) ----------
    Turns the answer of a public rates service into { USD, EUR } = shekels for 1 unit, plus the daily change in % (when given),
@@ -998,7 +1171,7 @@ MP.sanitize = function (raw) {
     if (isObj(t.inst)) { const n = INT(t.inst.n, 2, 360), k = INT(t.inst.k, 1, 360); if (n && k && k <= n) x.inst = { k, n }; }
     put(x, 'instTotal', NUM(t.instTotal));
     if (typeof t.cat === 'string') x.cat = STR(t.cat, 80);
-    if (t.catUser === true) x.catUser = true; if (t.rec === true) x.rec = true;
+    if (t.catUser === true) x.catUser = true; if (t.rec === true) x.rec = true; if (t.ok === true) x.ok = true;
     if (isObj(t.resolved)) { const r = {}; for (const [k, v] of Object.entries(t.resolved)) if (WORD(k) && WORD(v)) r[k] = v; x.resolved = r; }
     st.txns.push(x);
   }
@@ -1019,6 +1192,7 @@ MP.sanitize = function (raw) {
 
   if (isObj(raw.rules)) for (const [k, v] of Object.entries(raw.rules)) if (KEY(k) && typeof v === 'string') st.rules[k] = STR(v, 80);
   if (isObj(raw.actions)) for (const [k, v] of Object.entries(raw.actions)) if (KEY(k) && isObj(v) && WORD(v.status)) st.actions[k] = { status: v.status, at: DATE(v.at) || '2026-01-01', claimed: NUM(v.claimed) || 0, before: NUM(v.before) || 0 };
+  if (isObj(raw.seen)) { st.seen = {}; for (const [k, v] of Object.entries(raw.seen).slice(-300)) if (KEY(k) && DATE(v)) st.seen[k] = v; }
   st.deletedFps = (Array.isArray(raw.deletedFps) ? raw.deletedFps : []).map(ID).filter(Boolean);
 
   for (const g of arr(raw.goals)) {

@@ -89,6 +89,12 @@ test('a conversation fills the app and asks about what is missing', () => {
   assert.equal(A.chatItems(back).length, A.chatItems(st).length);
 });
 
+test('what the chat saved is not shown as a new charge in "what\'s new"', () => {
+  const st = MP.newState(), e = new A.Engine();
+  e.handle(MP, st, 'שכר דירה 4,500 ונטפליקס 50', TODAY, fmt);
+  assert.ok(!MP.insights(st, TODAY).items.some(i => i.type === 'newSub'));
+});
+
 test('a big loan asks for the monthly payment', () => {
   const st = MP.newState(), e = new A.Engine();
   let r = e.handle(MP, st, 'יש לנו הלוואה של 60,000', TODAY, fmt);
