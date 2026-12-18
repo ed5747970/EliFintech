@@ -143,7 +143,7 @@ function render() {
   $('#demo').hidden = !st.demo;
   $('#stat').textContent = T('סכומים ב{cur} · היום {d}', { cur: T(CURS[st.settings.cur] || st.settings.cur), d: dHe(TODAY) });
   $('#foot').textContent = window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
-  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.12.0' });
+  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.12.1' });
   const cur = $(`#tabs [data-go="${ui.view}"] [data-t]`); $('#ptitle').textContent = !st.accounts.length && ui.view === 'home' ? T('ברוכים הבאים') : cur ? cur.textContent : '';
   $('#foot').hidden = !st.accounts.length && ui.view === 'home'; document.body.classList.toggle('empty', !st.accounts.length);
   const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, goals: vGoals, budget: vBudget, accounts: vAccounts, planning: () => '' }[ui.view] || vHome;

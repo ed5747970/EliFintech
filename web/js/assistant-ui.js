@@ -13,10 +13,10 @@ const load = () => {
   try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && typeof j === 'object') { eng = new A.Engine(j.eng); log = Array.isArray(j.log) ? j.log.filter(m => m && typeof m === 'object').slice(-60) : []; return; } } catch (e) { }
   eng = new A.Engine(); log = [];
 };
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ eng: eng.toJSON(), log: log.slice(-60).map(m => ({ who: m.who, lines: m.lines, ask: m.ask, ok: m.ok })) })); } catch (e) { } };
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ eng: eng.toJSON(), log: log.slice(-60).map(m => ({ who: m.who, text: m.text, lines: m.lines, ask: m.ask, ok: m.ok, opts: m.opts })) })); } catch (e) { } };
 const fmt = (n, cur) => {
   const c = cur || (ctx && ctx.st().settings.cur) || 'ILS';
-  try { return new Intl.NumberFormat(MP.lang === 'en' ? 'en-IL' : 'he-IL', { style: 'currency', currency: c, maximumFractionDigits: n % 1 ? 2 : 0 }).format(n); } catch (e) { return n + ' ' + c; }
+  try { return new Intl.NumberFormat(MP.lang === 'en' ? 'en-IL' : 'he-IL', { style: 'currency', currency: c, maximumFractionDigits: n % 1 && Math.abs(n) < 100 ? 2 : 0 }).format(n); } catch (e) { return n + ' ' + c; }
 };
 const today = () => ctx.today();
 const $ = s => document.getElementById(s);
@@ -62,22 +62,25 @@ function frame() {
 
 function paint() {
   const L = $('asLog'); if (!L) return;
-  const last = [...log].reverse().find(m => m.undo && snaps[m.undo]);
+  const last = [...log].reverse().find(m => m.undo && snaps[m.undo]), lastAsk = log[log.length - 1];
   L.innerHTML = log.map(m => {
     if (m.who === 'me') return `<div class="as-m me"><p>${esc(m.text)}</p></div>`;
     const body = (m.lines || []).map((l, i) => `<p${m.ok && m.ok[i] ? ' class="ok"' : ''}>${m.ok && m.ok[i] ? '<span aria-hidden="true">✓ </span>' : ''}${esc(l)}</p>`).join('');
     const u = m.undo && last === m ? `<button type="button" class="link sm" data-as="undo" data-id="${esc(m.undo)}">${T('ביטול השינוי')}</button>` : '';
-    return (body || u ? `<div class="as-m bot">${body}${u}</div>` : '') + (m.ask ? `<div class="as-m bot ask"><p>${esc(m.ask)}</p></div>` : '');
+    /* answer buttons only on the latest question */
+    const o = m.opts && m.opts.length && m === lastAsk ? `<div class="as-opts">${m.opts.map(x => `<button type="button" class="sm" data-as="chip" data-text="${esc(T(x.label))}">${esc(T(x.label))}</button>`).join('')}</div>` : '';
+    return (body || u ? `<div class="as-m bot">${body}${u}</div>` : '') + (m.ask ? `<div class="as-m bot ask"><p>${esc(m.ask)}</p>${o}</div>` : '');
   }).join('');
   L.scrollTop = L.scrollHeight;
-  const chips = !log.some(m => m.who === 'me') ? ['המשכורת שלי 12,000', 'שכר דירה 4,500 וארנונה 600', 'יש לי 15,000 בעו"ש', 'עזרה']
-    : ['מה רשמת?', 'בטל', 'עזרה'];
+  const imp = ctx.st().txns.some(t => t.imp);
+  const chips = (imp ? ['תעבור על מה שהעליתי'] : []).concat(!log.some(m => m.who === 'me') ? ['המשכורת שלי 12,000', 'שכר דירה 4,500 וארנונה 600', 'יש לי 15,000 בעו"ש', 'עזרה']
+    : ['מה רשמת?', 'בטל', 'עזרה']);
   $('asChips').innerHTML = chips.map(c => `<button type="button" class="sm" data-as="chip" data-text="${esc(T(c))}">${esc(T(c))}</button>`).join('');
 }
 
 function greet() {
   const g = eng.greet(MP, ctx.st());
-  log.push({ who: 'bot', lines: g.lines, ask: g.ask });
+  log.push({ who: 'bot', lines: g.lines, ask: g.ask, opts: g.opts });
   store(); paint();
 }
 
@@ -99,7 +102,7 @@ function send(text) {
     const r = eng.handle(MP, st, text, today(), fmt);
     if (r.kind === 'undo') { const m = [...log].reverse().find(x => x.undo && snaps[x.undo]); if (m) undo(m.undo, true); else log.push({ who: 'bot', lines: [T('אין שינוי לבטל.')] }); }
     else {
-      const m = { who: 'bot', lines: r.lines, ask: r.ask, ok: r.lines.map(() => r.changed && r.kind === 'ok') };
+      const m = { who: 'bot', lines: r.lines, ask: r.ask, opts: r.ask ? r.opts : null, ok: r.lines.map(() => r.changed && r.kind === 'ok') };
       if (r.changed) { const id = 'u' + Date.now().toString(36); snaps[id] = snap; m.undo = id; ctx.save(); ctx.render(); }
       log.push(m);
     }

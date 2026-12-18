@@ -73,6 +73,7 @@ const RX = {
   help: /^\s*(עזרה|help|\?|מה אפשר|מה אתה יודע|מה את יודעת|איך זה עובד)[\s?!.]*$/iu,
   skip: /^\s*(לא יודע|לא יודעת|אין|אין לי|אין לנו|דלג|תדלג|לא רלוונטי|לא עכשיו|אחר כך|לא|skip|no|none|later|n\/a|don'?t know)[\s!.]*$/iu,
   done: /^\s*(זהו|זה הכל|זה הכול|סיימתי|סיימנו|תודה|done|that'?s (it|all)|thanks?|thank you)[\s!.]*$/iu,
+  review: wordRe('תעבור|לעבור|תעברי|עבור על|תבדוק|תבדקי|לבדוק|לברר|תברר|תבררי|תסתכל|מה שהעליתי|מה שהעלתי|מה שייבאתי|מה שיבאתי|העליתי|העלתי|ייבאתי|יבאתי|הקובץ|הקבצים|הקובץ שלי|תנתח|לנתח|go over|look at|look through|review|check my|check the|uploaded|imported|my file|my files|analy[sz]e', true),
   usd: /\$|דולר|dollars?|usd/iu, eur: /€|יורו|euros?|eur\b/iu
 };
 const STOP = new Set(('אני אנחנו את אתה הוא היא הם הן שלי שלנו שלו שלה לי לנו לו לה יש על של עם את גם זה זו זאת בערך כמעט בסביבות בסך הכל הכול כל עוד ועוד בעוד הזה הזאת ' +
@@ -86,7 +87,7 @@ const MULT_AFTER = /^\s*(?:k\b|K\b|אלף|אלפים|אלפי|מיליון|מל�
 const MULT = s => !s ? 1 : /k|אלף|אלפים|אלפי|thousand|grand/i.test(s) ? 1000 : /מיליון|מליון|million/i.test(s) ? 1e6 : 1;
 
 /* every amount in the text, with where it is; dates, days of the month, years and percents are left out */
-function amounts(text) {
+function amounts(text, opts = {}) {
   const out = [];
   const skip = [];
   for (const m of text.matchAll(/(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?!\d)/g)) if (!MULT_AFTER.test(text.slice(m.index + m[0].length)) && +m[1] >= 1 && +m[1] <= 31 && +m[2] >= 1 && +m[2] <= 12 && !/[.,]\d{3}/.test(m[0]) && !(m[0].includes('.') && !m[3] && +m[2] > 12)) skip.push([m.index, m.index + m[0].length, 'date', m]);
@@ -100,6 +101,8 @@ function amounts(text) {
     else if (m[3]) { v = { 'אלפיים': 2000, 'אלף': 1000, 'מאתיים': 200, 'מאה': 100, 'חצי מיליון': 5e5, 'מיליון': 1e6 }[m[3]]; start = end - m[3].length; }
     else if (m[4]) { v = NUMW[m[4]] * (m[5] === 'מאות' ? 100 : 1000); start = m.index + m[0].indexOf(m[4]); }
     if (!(v > 0) || inSkip(start, end) || (out.length && start < out[out.length - 1].end)) continue;
+    /* "2 דירות", "3 ילדים": a bare number under 10 is a count, not money, unless a currency is written next to it */
+    if (v < 10 && !opts.small && !/^\s*(?:₪|ש"ח|ש״ח|שח|שקל|שקלים|\$|€|דולר|יורו|nis|ils|usd|eur)/iu.test(text.slice(end)) && !/(?:₪|\$|€)\s*$/u.test(text.slice(0, start))) continue;
     /* "12 אלף ו-500" */
     const tail = text.slice(end).match(/^\s*ו-?\s?(\d{1,3})(?!\d|[.,]\d|\s*(?:אלף|k|%))/u);
     if (tail && v >= 1000 && v % 1000 === 0) { v += +tail[1]; end += tail[0].length; }
@@ -241,6 +244,7 @@ function parse(text, today) {
   if (has(RX.sum, text)) { res.cmd = 'summary'; return res; }
   if (RX.done.test(text)) { res.cmd = 'done'; return res; }
   if (RX.skip.test(text)) { res.cmd = 'skip'; return res; }
+  if (has(RX.review, text) && !amounts(text).list.length) { res.cmd = 'review'; return res; }
   if (has(RX.del, text)) { const c = bestCat(text); res.cmd = 'delete'; res.cat = c && c.cat; res.label = c && c.label; return res; }
   const clauses = text.split(/[;\n]+|[.,](?!\d)|\s+(?:וגם|and also|plus)\s+/u).map(s => s.trim()).filter(Boolean);
   for (const cl of clauses) {
@@ -274,8 +278,9 @@ function Engine(saved) {
   const s = saved && typeof saved === 'object' ? saved : {};
   this.pending = Array.isArray(s.pending) ? s.pending.slice(0, 5) : [];
   this.asked = s.asked && typeof s.asked === 'object' ? { ...s.asked } : {};
+  this.skipped = s.skipped && typeof s.skipped === 'object' ? { ...s.skipped } : {};
 }
-Engine.prototype.toJSON = function () { return { pending: this.pending, asked: this.asked }; };
+Engine.prototype.toJSON = function () { return { pending: this.pending, asked: this.asked, skipped: this.skipped }; };
 
 /* the main account for money coming and going: the first bank account, or a new one */
 function mainAcc(MP, st, cur) {
@@ -349,6 +354,7 @@ function nextQuestion(MP, st, eng) {
 
 const HELP = () => [
   'אפשר לכתוב או להגיד במילים שלכם, למשל:',
+  '"תעבור על מה שהעליתי": סיכום של הקבצים ושאלות רק על מה שלא ברור',
   '"המשכורת שלי 12,000 ונכנסת ב-10 לחודש"',
   '"שכר דירה 4,500, ארנונה 600 וחשמל 400"',
   '"ביטוח רכב 3,600 בשנה"',
@@ -358,11 +364,118 @@ const HELP = () => [
   '"תמחק את החשמל" · "בטל" · "מה רשמת?"'
 ];
 
+/* ---------- going over what was imported ---------- */
+const dmy = d => d ? d.split('-').reverse().join('/') : '';
+const SKIP_OPT = { label: 'דלג', value: 'skip' };
+const unclear = t => t.imp && !t.catUser && !t.ok && ['normal', 'refund'].includes(t.kind) && (t.cat === 'אחר' || t.cat === 'הכנסה אחרת');
+/* the next thing in the imported data that only the person can answer: a possible double charge, a possible transfer
+   between their own accounts, or a business name with no category (asked once per name, biggest amounts first) */
+function nextReview(MP, st, eng) {
+  const T = MP.T, sk = eng.skipped || {}, fmtA = (n, c) => eng._fmt(Math.abs(n), c);
+  for (const t of st.txns) {
+    if (!t.imp || !t.review || sk['r|' + t.id]) continue;
+    if (t.review.type === 'dup') return { type: 'rev', kind: 'dup', id: t.id, key: 'r|' + t.id,
+      q: T('ב-{d} יש שני חיובים זהים של {a} ב"{desc}". זה כפול?', { d: dmy(t.date), a: fmtA(t.amount, t.cur), desc: t.desc }),
+      opts: [{ label: 'כן, למחוק אחד', value: 'delete' }, { label: 'לא, שניהם אמיתיים', value: 'keep' }, SKIP_OPT] };
+    if (t.review.type === 'transfer_maybe') return { type: 'rev', kind: 'transfer', id: t.id, key: 'r|' + t.id,
+      q: T('{a} ב-{d} ("{desc}"): זו העברה בין החשבונות שלך?', { d: dmy(t.date), a: fmtA(t.amount, t.cur), desc: t.desc }),
+      opts: [{ label: 'כן, העברה', value: 'yes' }, { label: 'לא, זו הוצאה או הכנסה', value: 'no' }, SKIP_OPT] };
+  }
+  const groups = {};
+  for (const t of st.txns) if (unclear(t)) { const k = (t.amount > 0 ? '+' : '-') + MP.seriesKey(t.desc); (groups[k] = groups[k] || []).push(t); }
+  const g = Object.entries(groups).filter(([k]) => !sk['c|' + k])
+    .map(([k, l]) => ({ k, l, sum: l.reduce((n, t) => n + Math.abs(MP.toMain(st, t.amount, t.cur)), 0) })).sort((a, b) => b.sum - a.sum)[0];
+  if (!g) return null;
+  const t = g.l[0], cats = MP.catChoices(st, t, 7).filter(c => c !== 'אחר' && c !== 'הכנסה אחרת').slice(0, 5);
+  return { type: 'rev', kind: 'cat', id: t.id, ids: g.l.map(x => x.id), key: 'c|' + g.k, dir: t.amount > 0 ? 'in' : 'out',
+    q: g.l.length > 1 ? T('"{desc}": {n} תנועות, בסך {a}. לאיזו קטגוריה זה שייך?', { desc: t.desc, n: g.l.length, a: eng._fmt(g.sum) })
+      : T('"{desc}": {a} ב-{d}. לאיזו קטגוריה זה שייך?', { desc: t.desc, a: fmtA(t.amount, t.cur), d: dmy(t.date) }),
+    opts: cats.map(c => ({ label: c, value: c })).concat([{ label: t.amount > 0 ? 'הכנסה אחרת' : 'אחר', value: t.amount > 0 ? 'הכנסה אחרת' : 'אחר' }, SKIP_OPT]) };
+}
+const countUnclear = (MP, st) => {
+  const keys = new Set(st.txns.filter(unclear).map(t => (t.amount > 0 ? '+' : '-') + MP.seriesKey(t.desc)));
+  return keys.size + st.txns.filter(t => t.imp && t.review && (t.review.type === 'dup' || t.review.type === 'transfer_maybe')).length;
+};
+/* a few lines about what was imported: how much, from when to when, the usual month, the big categories, fixed charges */
+function importSummary(MP, st, today, fmt) {
+  const T = MP.T, I = st.txns.filter(t => t.imp), lines = [];
+  const bud = st.settings.budgets || {}, bk = Object.keys(bud).filter(k => bud[k] > 0);
+  if (!I.length) {
+    if (bk.length) lines.push(T('בתקציב שלך יש {n} קטגוריות, בסך {a} בחודש. עוד לא ייבאת תנועות מהבנק או מהאשראי.', { n: bk.length, a: fmt(bk.reduce((n, k) => n + bud[k], 0)) }));
+    else lines.push(T('עוד לא ייבאת קבצים. אפשר לייבא קובץ מהבנק, מכרטיס האשראי או Excel במסך "ייבוא והוספה", ואז לכתוב לי "תעבור על מה שהעליתי".'));
+    return lines;
+  }
+  const ds = I.map(t => t.date).sort(), files = new Set(I.map(t => t.imp)).size;
+  lines.push(T('ייבאת {n} תנועות מ-{f} קבצים, מ-{a} עד {b}.', { n: I.length, f: files, a: dmy(ds[0]), b: dmy(ds[ds.length - 1]) }));
+  /* whole months only, up to the last three */
+  const months = [...new Set(ds.map(d => d.slice(0, 7)))].filter(m => m > ds[0].slice(0, 7) || ds[0].slice(8) <= '03').filter(m => m < ds[ds.length - 1].slice(0, 7) || ds[ds.length - 1].slice(8) >= '27').slice(-3);
+  if (months.length) {
+    const vs = months.map(m => MP.budgetView(st, m)), avg = f => vs.reduce((n, v) => n + f(v), 0) / vs.length;
+    lines.push(T('בחודש רגיל: נכנס {i}, יוצא {o}, נשאר {n}.', { i: fmt(avg(v => v.inc)), o: fmt(avg(v => v.exp)), n: fmt(avg(v => v.net)) }));
+    const cat = {}; for (const v of vs) for (const [c, x] of Object.entries(v.byCat)) cat[c] = (cat[c] || 0) + x / vs.length;
+    const top = Object.entries(cat).filter(([c]) => c !== 'אחר').sort((a, b) => b[1] - a[1]).slice(0, 3);
+    if (top.length) lines.push(T('ההוצאות הגדולות: {l}.', { l: top.map(([c, x]) => T(c) + ' ' + fmt(x)).join(', ') }));
+  }
+  const ser = (st._series || []).filter(x => x.sign < 0 && x.ids.some(id => (st.txns.find(t => t.id === id) || {}).imp));
+  if (ser.length) lines.push(T('מצאתי {n} חיובים קבועים, בסך {a} בחודש.', { n: ser.length, a: fmt(ser.reduce((n, x) => n + MP.toMain(st, x.last.amount, x.last.cur), 0)) }));
+  const miss = st.txns.filter(t => t.imp && t.review && t.review.type === 'card_missing').length;
+  if (miss) lines.push(T('{n} חיובי אשראי בלי פירוט. כדי לראות על מה הם, ייבאו גם את קובץ כרטיס האשראי.', { n: miss }));
+  return lines;
+}
+/* saves the answer to one review question; returns a line, or null when the text was not an answer */
+function answerReview(MP, st, top, text) {
+  const T = MP.T, norm = x => String(x).replace(/[\s"'״׳.,!?]/g, '').toLowerCase(), n = norm(text);
+  let val = (top.opts || []).find(o => n && (norm(T(o.label)) === n || norm(o.label) === n || norm(o.value) === n));
+  val = val && val.value;
+  if (!val && top.kind === 'cat') {
+    const list = top.dir === 'in' ? MP.CAT_IN : MP.CAT_OUT;
+    const named = list.find(c => n.includes(norm(c)) || n.includes(norm(T(c))));
+    const c = named ? { cat: named } : bestCat(text);
+    if (c && list.includes(c.cat)) val = c.cat;
+  }
+  if (!val && top.kind !== 'cat') { if (/^\s*(כן|נכון|yes|yep|y)(?=$|[^\p{L}])/iu.test(text)) val = top.kind === 'dup' ? 'delete' : 'yes'; else if (/^\s*(לא|no|nope|n)(?=$|[^\p{L}])/iu.test(text)) val = top.kind === 'dup' ? 'keep' : 'no'; }
+  if (!val && RX.skip.test(text)) val = 'skip';
+  if (!val) return null;
+  if (val === 'skip') return { skip: true, line: T('דילגתי.') };
+  const t = st.txns.find(x => x.id === top.id);
+  if (!t) return { line: '' };
+  if (top.kind === 'dup') { MP.resolve(st, t.id, 'dup', val); return { line: val === 'delete' ? T('מחקתי את החיוב הכפול.') : T('השארתי את שניהם.') }; }
+  if (top.kind === 'transfer') { MP.resolve(st, t.id, 'transfer', val); return { line: val === 'yes' ? T('סימנתי כהעברה, היא לא נספרת כהוצאה.') : T('השארתי כהוצאה או הכנסה רגילה.') }; }
+  MP.setCategory(st, t.id, val, true);
+  const same = st.txns.filter(x => (top.ids || []).includes(x.id) || (MP.seriesKey(x.desc) === MP.seriesKey(t.desc) && Math.sign(x.amount) === Math.sign(t.amount)));
+  for (const x of same) x.ok = true;
+  return { line: same.length > 1 ? T('"{desc}" עכשיו {c}, גם ב-{n} התנועות שלו ובעתיד.', { desc: t.desc, c: T(val), n: same.length }) : T('"{desc}" עכשיו {c}, וכך גם בעתיד.', { desc: t.desc, c: T(val) }) };
+}
+
 /* handles one message: returns { lines, changed, ask } */
 Engine.prototype.handle = function (MP, st, text, today, fmt) {
   const T = MP.T, out = { lines: [], saved: [], changed: false, ask: null, kind: 'ok' };
   const p = parse(text, today);
   const top = this.pending[0];
+  this._fmt = fmt;
+  /* going over the imported data, one question at a time */
+  if (p.cmd === 'review') {
+    out.kind = 'review'; out.lines = importSummary(MP, st, today, fmt);
+    this.pending = this.pending.filter(x => x.type !== 'rev' && x.type !== 'topic');
+    const n = countUnclear(MP, st), q = nextReview(MP, st, this);
+    if (q) { out.lines.push(n > 1 ? T('יש {n} דברים שלא הצלחתי להבין לבד. נעבור עליהם אחד-אחד:', { n }) : T('יש דבר אחד שלא הצלחתי להבין לבד:')); this.pending.unshift(q); out.ask = q.q; out.opts = q.opts; }
+    else if (st.txns.some(t => t.imp)) out.lines.push(T('כל התנועות ברורות לי, אין שאלות פתוחות.'));
+    return out;
+  }
+  if (top && top.type === 'rev' && p.cmd !== 'undo' && p.cmd !== 'help' && p.cmd !== 'summary' && p.cmd !== 'done') {
+    const a = answerReview(MP, st, top, text);
+    if (a) {
+      this.pending.shift();
+      if (a.skip) this.skipped[top.key] = 1; else { out.changed = true; MP.reconcile(st); }
+      if (a.line) out.lines.push(a.line);
+      const q = nextReview(MP, st, this);
+      if (q) { this.pending.unshift(q); out.ask = q.q; out.opts = q.opts; }
+      else { out.lines.push(T('סיימנו לעבור על הכול. אפשר לראות את התמונה המעודכנת במסך הבית.')); out.ask = null; }
+      out.kind = out.changed ? 'ok' : 'info';
+      return out;
+    }
+  }
+  if (p.cmd === 'done' && top && top.type === 'rev') { this.pending = this.pending.filter(x => x.type !== 'rev'); out.lines.push(T('בסדר, עצרנו. כתבו "תעבור על מה שהעליתי" כדי להמשיך מאיפה שעצרנו.')); return out; }
   /* an answer to the question asked last */
   if (top && !p.cmd) {
     if (top.type === 'cat' && !p.items.some(i => i.amount)) {
@@ -381,7 +494,7 @@ Engine.prototype.handle = function (MP, st, text, today, fmt) {
         p.items = [{ ...top.item, amount: A[0].v, cur: curOf(p.text), freq: f.freq, date: f.date, day: dayOf(p.text) }]; p.answered = true;
       }
     } else if (top.type === 'day') {
-      const A = amounts(p.text).list, d = dayOf(p.text) || (A.length === 1 && A[0].v >= 1 && A[0].v <= 31 && Number.isInteger(A[0].v) ? A[0].v : null);
+      const A = amounts(p.text, { small: true }).list, d = dayOf(p.text) || (A.length === 1 && A[0].v >= 1 && A[0].v <= 31 && Number.isInteger(A[0].v) ? A[0].v : null);
       if (d) {
         this.pending.shift();
         const t = st.txns.find(x => x.id === top.id);
@@ -458,12 +571,14 @@ Engine.prototype.handle = function (MP, st, text, today, fmt) {
   this.pending = asks.concat(this.pending.filter(x => x.type !== 'topic')).slice(0, 5);
   if (!out.lines.length && !asks.length && !p.answered) {
     out.kind = 'unknown';
+    if (top && top.type === 'rev') { out.lines.push(T('לא הבנתי. בחרו אחת מהאפשרויות, כתבו שם של קטגוריה, או "דלג".')); out.ask = top.q; out.opts = top.opts; return out; }
     out.lines.push(T('לא הבנתי את זה. נסו משפט קצר עם סכום, למשל "חשמל 400 בחודש", או כתבו "עזרה".'));
     if (top && top.q) out.ask = top.q;
     if (top && top.type === 'topic') out.ask = null;
     return out;
   }
   out.ask = this.pending.length ? this.pending[0].q : nextQuestion(MP, st, this);
+  if (this.pending.length) out.opts = this.pending[0].opts;
   if (this.pending.length && this.pending[0].type === 'topic' && !out.ask) out.ask = null;
   return out;
 };
@@ -471,11 +586,16 @@ Engine.prototype.greet = function (MP, st) {
   const T = MP.T;
   const lines = [T('היי! ספרו לי במילים שלכם על ההכנסות וההוצאות, ואני אמלא את הנתונים בשבילכם.'), T('אפשר גם ללחוץ על המיקרופון ולדבר.')];
   this.pending = this.pending.filter(x => x.type !== 'topic');
+  if (st.txns.some(t => t.imp)) {
+    const n = countUnclear(MP, st);
+    lines.push(n === 1 ? T('ראיתי שייבאת קבצים. יש דבר אחד שאשמח לברר איתך: כתבו "תעבור על מה שהעליתי".') : n ? T('ראיתי שייבאת קבצים. יש {n} דברים שאשמח לברר איתך: כתבו "תעבור על מה שהעליתי".', { n }) : T('ראיתי שייבאת קבצים. כתבו "תעבור על מה שהעליתי" ואסכם לכם מה מצאתי.'));
+    return { lines, ask: null, review: true };
+  }
   const q = this.pending.length ? this.pending[0].q : nextQuestion(MP, st, this);
   return { lines, ask: q };
 };
 
-const api = { parse, amounts, goalDate, lastDay, Engine, chatItems, CHAT_FP, HELP };
+const api = { parse, amounts, nextReview, importSummary, goalDate, lastDay, Engine, chatItems, CHAT_FP, HELP };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 if (root) root.MPAssistant = api;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null));
