@@ -145,7 +145,7 @@ MP.ACC_TYPES = { bank: 'חשבון עו"ש', card: 'כרטיס אשראי', cash
 const LIQUID = ['bank', 'cash'];
 const ASSET = ['bank', 'cash', 'savings', 'invest', 'property'];
 const DEBT = ['loan', 'mortgage'];
-MP.newState = () => ({ v: 2, settings: { cur: 'ILS', fx: { USD: 0, EUR: 0 }, buffer: 0, goal: 0, budgets: {} }, accounts: [], txns: [], imports: [], plans: [], rules: {}, actions: {}, deletedFps: [], conns: [], goals: [], scenarios: [] });
+MP.newState = () => ({ v: 2, settings: { cur: 'ILS', fx: { USD: 0, EUR: 0 }, buffer: 0, goal: 0, planInc: 0, budgets: {} }, accounts: [], txns: [], imports: [], plans: [], rules: {}, actions: {}, deletedFps: [], conns: [], goals: [], scenarios: [] });
 MP.addAccount = function (st, a) {
   const acc = { id: a.id || 'a' + newId(), name: a.name || 'חשבון', type: a.type || 'bank', cur: a.cur || 'ILS', balance: a.balance ?? null, balAsOf: a.balAsOf || null, balSrc: a.balSrc || null, billingDay: a.billingDay || null, payFrom: a.payFrom || null, last4: a.last4 || '' };
   st.accounts.push(acc); return acc;
@@ -169,8 +169,14 @@ const HDR = [
   ['amount', /סכום|amount|\bsum\b|₪|ש"ח|charge/i],
   ['desc', /תיאור|בית (ה)?עסק|פרטים|שם|הפעולה|description|merchant|payee|narrat|memo/i]
 ];
-MP.analyze = function (text) {
-  const rows = MP.parseCSV(text);
+/* rows of an Excel sheet -> the same shape parseCSV gives: trimmed cells, Excel row number in .line, empty rows dropped */
+MP.sheetRows = function (rows) {
+  const out = [];
+  (rows || []).forEach((r, i) => { const o = (r || []).map(c => String(c ?? '').trim()); let n = o.length; while (n && !o[n - 1]) n--; o.length = n; o.line = i + 1; if (n) out.push(o); });
+  return out;
+};
+MP.analyze = function (text) { return MP.analyzeRows(MP.parseCSV(text)); };
+MP.analyzeRows = function (rows) {
   if (rows.length < 2) return { error: T('לא נמצאו שורות בקובץ. ודא שזה קובץ CSV של תנועות.') };
   let h = -1, best = 0;
   for (let i = 0; i < Math.min(rows.length, 25); i++) {
@@ -238,6 +244,114 @@ MP.buildRows = function (an, map) {
     rows.push({ line, date: d, chargeDate: cd, desc: (get(map.desc) || '(ללא תיאור)').slice(0, 160), details: get(map.details).slice(0, 160), amount: round2(a), cur, origAmount: isFinite(oa) && oa ? round2(oa) : null, origCur: oc || null, balance: isFinite(bal) ? round2(bal) : null });
   }
   return { rows, errors, skipped };
+};
+/* ---------- a budget someone already made in Excel: a list of categories with monthly amounts ---------- */
+const MONTH_RE = [/^(ינו|jan)/i, /^(פבר|feb)/i, /^(מרץ|מרס|mar)/i, /^(אפר|apr)/i, /^(מאי|may)/i, /^(יונ|jun)/i, /^(יול|jul)/i, /^(אוג|aug)/i, /^(ספט|sep)/i, /^(אוק|oct)/i, /^(נוב|nov)/i, /^(דצמ|dec)/i];
+const isMonthHdr = s => { s = String(s || '').trim(); return MONTH_RE.some(r => r.test(s)) || /^(0?[1-9]|1[0-2])[-/.](\d{2}|\d{4})$/.test(s) || /^\d{4}[-/.](0?[1-9]|1[0-2])$/.test(s) || /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(s) || /^חודש \d{1,2}$|^month \d{1,2}$/i.test(s); };
+const B_TOT = /סה"?כ|סה״כ|סך הכל|סך הכול|סיכום|יתרה|נשאר|מאזן|הפרש|(^|\s)(total|totals|sum|balance|net|left|remaining)(\s|$)/i;
+const B_AVG = /ממוצע|average|(^|\s)avg/i;
+const B_PLAN = /תקציב|מתוכנן|תכנון|צפוי|חודשי|סכום|עלות|budget|planned|plan(\s|$)|monthly|amount|cost/i;
+const B_YEAR = /שנתי|לשנה|annual|yearly|per year/i;
+const B_ACT = /בפועל|ביצוע|actual|spent/i;
+const B_IN = /^(הכנסות|הכנסה|income|incomes|revenue)(\s|$|:)/i;
+const B_OUT = /^(הוצאות|הוצאה|expenses?|outgoings|spending)(\s|$|:)/i;
+const B_SAVE = /חיסכון|חסכון|חסכונות|פיקדון|פקדון|קרן השתלמות|קופת גמל|(^|\s)savings?(\s|$)|investments?/i;
+const W = s => new RegExp('(^|[^\\p{L}])(' + s + ')', 'iu');
+const BUD_KW = [
+  ['ביטוחים', W('ביטוח|insurance')],
+  ['אוכל בחוץ', W('מסעד|אוכל בחוץ|משלוחי אוכל|משלוחים|בתי קפה|take ?away|eating out|restaurants?|dining')],
+  ['מזון וסופר', W('מזון|אוכל|מכולת|סופר|קניות לבית|קניות בסופר|ירקות|groceries|grocery|food')],
+  ['משכנתא והלוואות', W('משכנת|הלווא|הלוא|mortgage|loans?')],
+  ['דיור', W('דיור|דירה|שכר דירה|שכ"?ד|שכירות|ארנונה|ועד בית|rent|housing|home')],
+  ['תחבורה ורכב', W('רכב|דלק|תחבורה|נסיעות|אוטובוס|רכבת|ליסינג|חניה|טסט|car|fuel|gas|transport|commute|parking')],
+  ['חשבונות ותקשורת', W('חשמל|מים|גז|טלפון|סלולר|פלאפון|אינטרנט|תקשורת|טלוויזיה|כבלים|חשבונות|utilities|phone|mobile|electric|electricity|water|internet|tv')],
+  ['בריאות', W('בריאות|תרופות|רופא|שיניים|קופת חולים|קופ"ח|משקפיים|health|medical|doctor|dental|pharmacy')],
+  ['חינוך וילדים', W('ילדים|ילד|גן|גנים|צהרון|חוגים|חוג|חינוך|לימודים|בית ספר|שכר לימוד|בייביסיטר|מטפלת|kids|children|school|education|childcare|tuition')],
+  ['מנויים', W('מנוי|מנויים|נטפליקס|ספוטיפיי|subscriptions?|netflix|spotify')],
+  ['קניות', W('ביגוד|הלבשה|נעליים|קניות|ריהוט|מתנות|clothing|clothes|shopping|gifts')],
+  ['פנאי ונופש', W('פנאי|בילוי|בילויים|חופש|חופשה|חופשות|נופש|טיול|טיולים|ספורט|כושר|leisure|vacation|holiday|travel|entertainment|fun|hobb')],
+  ['תרומות', W('תרומ|צדקה|מעשר|donation|charity')],
+  ['מיסים ואגרות', W('מס|מיסים|מסים|אגרה|אגרות|taxes|tax')],
+  ['עמלות וריבית', W('עמלה|עמלות|ריבית|bank fees?|interest')],
+  ['משיכות מזומן', W('מזומן|cash')]
+];
+MP.budgetCat = function (text) {
+  const s = String(text || '').trim(), n = MP.normDesc(s);
+  for (const c of CAT_OUT) if (MP.normDesc(c) === n || (EN[c] && MP.normDesc(EN[c]) === n)) return c;
+  for (const [c, re] of BUD_KW) if (re.test(s)) return c;
+  return MP.guessCat(s, -1);
+};
+/* rows: parseCSV/sheetRows output. o: { col: column index or 'months', scale: 1 or 12 } to override the guess */
+MP.analyzeBudget = function (rows, o) {
+  o = o || {};
+  rows = (rows || []).slice(0, 2000);
+  if (rows.length < 2) return { error: T('לא נמצאו שורות בקובץ.') };
+  const n = Math.min(60, Math.max(...rows.map(r => r.length)));
+  const isNum = x => x !== '' && x !== undefined && isFinite(MP.num(x)) && !MP.pdate(x, 'dmy') && !/[a-zא-ת]{2}/i.test(x);
+  const isTxt = x => /\p{L}{2}/u.test(String(x || '')) && !isNum(x);
+  const TYPE_IN = /^(הכנסה|הכנסות|income|in)$/i, TYPE_OUT = /^(הוצאה|הוצאות|expenses?|out)$/i;
+  let typeCol = -1;
+  for (let c = 0; c < n && typeCol < 0; c++) { const v = rows.map(r => r[c]).filter(Boolean); if (v.length >= 2 && v.filter(x => TYPE_IN.test(x) || TYPE_OUT.test(x)).length >= v.length * .6) typeCol = c; }
+  const txt = [...Array(n)].map((_, c) => c === typeCol ? -1 : rows.filter(r => isTxt(r[c])).length);
+  const labelCol = txt.indexOf(Math.max(...txt));
+  if (labelCol < 0 || txt[labelCol] < 2) return { error: T('לא נמצאה עמודה עם שמות של קטגוריות.') };
+  const labeled = rows.filter(r => isTxt(r[labelCol]));
+  const numCols = [];
+  for (let c = 0; c < n; c++) if (c !== labelCol && c !== typeCol && labeled.filter(r => isNum(r[c])).length >= Math.max(2, labeled.length * .25)) numCols.push(c);
+  if (!numCols.length) return { error: T('לא נמצאה עמודה עם סכומים.') };
+  /* header row: the first row whose amount columns hold words (month names, "budget", ...) */
+  let h = rows.findIndex(r => numCols.filter(c => r[c] && !isNum(r[c])).length >= Math.max(1, Math.ceil(numCols.length / 2)));
+  const firstData = rows.findIndex(r => isTxt(r[labelCol]) && numCols.some(c => isNum(r[c])));
+  if (h > firstData) h = -1;
+  const names = [...Array(n)].map((_, c) => (h >= 0 && rows[h][c]) || T('עמודה {n}', { n: c + 1 }));
+  const cols = numCols.map(c => { const nm = h >= 0 ? rows[h][c] || '' : ''; return { i: c, name: names[c], kind: isMonthHdr(nm) ? 'month' : B_TOT.test(nm) ? 'total' : B_AVG.test(nm) ? 'avg' : B_ACT.test(nm) ? 'actual' : B_YEAR.test(nm) ? 'year' : B_PLAN.test(nm) ? 'plan' : '' }; });
+  const months = cols.filter(c => c.kind === 'month');
+  let col = o.col, guess;
+  if (col === undefined || (col !== 'months' && !cols.some(c => c.i === col)) || (col === 'months' && months.length < 2)) {
+    const pick = k => cols.find(c => c.kind === k);
+    guess = pick('avg') || (months.length >= 2 ? null : pick('plan') || pick('year') || cols.find(c => !['total', 'actual'].includes(c.kind)) || cols[0]);
+    col = guess ? guess.i : 'months';
+  }
+  const chosen = cols.find(c => c.i === col);
+  const scale = o.scale === 1 || o.scale === 12 ? o.scale : chosen && chosen.kind === 'year' ? 12 : 1;
+  const valOf = r => {
+    if (col === 'months') { const v = months.map(c => MP.num(r[c.i])).filter(x => isFinite(x) && x); return v.length ? sum(v) / v.length : NaN; }
+    return isNum(r[col]) ? MP.num(r[col]) / scale : NaN;
+  };
+  const start = h >= 0 ? h + 1 : 0, body = rows.slice(start);
+  const vals = body.map(valOf).filter(x => isFinite(x) && x);
+  const mixed = vals.some(x => x < 0) && vals.some(x => x > 0);
+  const items = []; let sec = '';
+  for (const r of body) {
+    const label = String(r[labelCol] || '').trim();
+    const all = r.filter((x, c) => c !== typeCol && isTxt(x)).join(' ');
+    const hasNum = numCols.some(c => isNum(r[c]));
+    if (!label) continue;
+    if ((B_IN.test(label) || B_OUT.test(label) || /^(חיסכון|חסכון|חסכונות|savings?)(\s|$|:)/i.test(label)) && (!hasNum || label.split(/\s+/).length === 1)) { sec = B_IN.test(label) ? 'in' : B_OUT.test(label) ? 'out' : 'save'; continue; }
+    if (!hasNum || B_TOT.test(label)) continue;
+    const v = valOf(r); if (!isFinite(v) || !v) continue;
+    let dir = typeCol >= 0 && r[typeCol] ? (TYPE_IN.test(r[typeCol]) ? 'in' : 'out') : sec || (mixed ? (v > 0 ? 'in' : 'out') : '');
+    if (dir !== 'in' && B_SAVE.test(all)) dir = 'save';
+    if (!dir) dir = MP.guessCat(all, 1) !== 'הכנסה אחרת' ? 'in' : 'out';
+    items.push({ line: r.line, label: label.slice(0, 120), amount: round2(Math.abs(v)), dir, cat: dir === 'in' ? MP.guessCat(all, 1) : MP.budgetCat(all), on: true });
+  }
+  if (!items.length) return { error: T('לא נמצאו שורות עם קטגוריה וסכום.') };
+  return { names, cols, months: months.length, col, scale, labelCol, items };
+};
+/* puts the chosen rows into the app: expenses -> monthly budget per category, savings -> monthly saving goal, income -> planned income */
+MP.applyBudget = function (st, items) {
+  const b = {}, r = { cats: 0, out: 0, inc: 0, save: 0 };
+  for (const it of items || []) {
+    if (!it.on || !(it.amount > 0)) continue;
+    if (it.dir === 'in') r.inc += it.amount;
+    else if (it.dir === 'save') r.save += it.amount;
+    else { const c = CAT_OUT.includes(it.cat) ? it.cat : 'אחר'; b[c] = round2((b[c] || 0) + it.amount); r.out += it.amount; }
+  }
+  st.settings.budgets = { ...st.settings.budgets, ...b };
+  if (r.save > 0) st.settings.goal = round2(r.save);
+  if (r.inc > 0) st.settings.planInc = round2(r.inc);
+  r.cats = Object.keys(b).length; r.out = round2(r.out); r.inc = round2(r.inc); r.save = round2(r.save);
+  return r;
 };
 function billingDayOf(st, acc) {
   const days = {}; for (const t of st.txns) if (t.acc === acc.id && t.chargeDate && !t.chargeEst) days[+t.chargeDate.slice(8)] = (days[+t.chargeDate.slice(8)] || 0) + 1;
@@ -858,6 +972,7 @@ MP.sanitize = function (raw) {
   if (isObj(s.fx)) for (const [c, r] of Object.entries(s.fx)) if (CUR(c)) st.settings.fx[c] = Math.max(0, NUM(r) || 0);
   st.settings.buffer = Math.max(0, NUM(s.buffer) || 0);
   st.settings.goal = Math.max(0, NUM(s.goal) || 0);
+  st.settings.planInc = Math.max(0, NUM(s.planInc) || 0);
   if (isObj(s.budgets)) for (const [c, b] of Object.entries(s.budgets)) if (KEY(c) && NUM(b) > 0) st.settings.budgets[c] = NUM(b);
 
   for (const a of arr(raw.accounts)) {
