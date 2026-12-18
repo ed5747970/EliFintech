@@ -40,7 +40,7 @@ nav.tabs button[aria-current=page]{background:var(--accent-soft);color:var(--acc
 .ic{width:19px;height:19px;flex:0 0 19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav.tabs .cnt{margin-inline-start:auto;min-width:1.6em;border-radius:999px;background:var(--bad);color:#fff;font-size:11.5px;line-height:1.6;padding:0 6px;text-align:center}
 .sidecta{margin-top:auto;display:grid;gap:6px}.sidecta:not(:has(>:not([hidden]))){display:none}
-.sidecta>*{width:100%;justify-content:center}#instBtn,#dlBtn{background:var(--accent-soft);border-color:transparent;color:var(--accent-ink);font-weight:600}
+.sidecta>*{width:100%;justify-content:center}#instBtn{background:var(--accent-soft);border-color:transparent;color:var(--accent-ink);font-weight:600}
 .langb{margin-top:auto;border-top:1px solid var(--line);border-radius:0;padding-top:12px;min-height:48px}
 /* live exchange rates in the side bar (a scrolling strip under the tabs on small screens) */
 .fx{border-top:1px solid var(--line);padding:12px 8px 0;display:grid;gap:8px}
@@ -286,20 +286,21 @@ body.empty .pagehead{display:none}
     <button data-act="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span data-t="הגדרות">הגדרות</span></button>
   </nav>
   <section class="fx" id="fx" aria-live="polite" aria-label="שערי מטבע"></section>
-  <div class="sidecta"><button data-act="install" id="instBtn" hidden data-t="התקנה">התקנה</button><a id="dlBtn" class="btn" hidden href="https://github.com/ed5747970/EliFintech/releases/latest" target="_blank" rel="noopener" data-t="הורדה ל-Windows">הורדה ל-Windows</a></div>
+  <div class="sidecta"><button data-act="install" id="instBtn" hidden data-t="התקנה">התקנה</button></div>
   <button class="langb" data-act="lang" id="langBtn" lang="en"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 2.5 15.3 0 18M12 3c-2.5 2.7-2.5 15.3 0 18"/></svg><span id="langTxt">English</span></button>
 </aside>
 <div class="content">
 <header class="pagehead"><h1 id="ptitle"></h1><p class="small" id="stat"></p></header>
 <div class="sbar" id="demo" hidden><span data-t="אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.">אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.</span><button class="link" data-act="clear-demo" data-t="יציאה מהדוגמה">יציאה מהדוגמה</button></div>
 <main id="view"></main>
-<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.8.0</p></footer>
+<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.9.0</p></footer>
 </div>
 </div>
 <div class="ov" id="ov" hidden><div class="md" role="dialog" aria-modal="true" id="md"></div></div>
 <div class="toast" id="toast" hidden><span id="tt"></span><button id="tb" type="button"></button></div>
 <script src="js/i18n.js"></script>
 <script src="js/core.js"></script>
+<script src="js/xlsx.js"></script>
 <script src="js/sample.js"></script>
 <script src="js/planning.js"></script>
 <script src="js/planning-ui.js"></script>

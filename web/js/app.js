@@ -12,7 +12,7 @@ const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${pa
 const LK = 'moneyplan:';
 let TODAY = localToday();
 let st;
-const ui = { range: 30, view: 'home', ym: TODAY.slice(0, 7), txMode: 'budget', q: '', accF: '', imp: null, rep: null };
+const ui = { range: 30, view: 'home', ym: TODAY.slice(0, 7), txMode: 'budget', q: '', accF: '', imp: null, bud: null, src: null, rep: null };
 
 /* ---------- language ---------- */
 let LOC = 'he-IL';
@@ -143,7 +143,7 @@ function render() {
   $('#demo').hidden = !st.demo;
   $('#stat').textContent = T('סכומים ב{cur} · היום {d}', { cur: T(CURS[st.settings.cur] || st.settings.cur), d: dHe(TODAY) });
   $('#foot').textContent = window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
-  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.8.0' });
+  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.9.0' });
   const cur = $(`#tabs [data-go="${ui.view}"] [data-t]`); $('#ptitle').textContent = !st.accounts.length && ui.view === 'home' ? T('ברוכים הבאים') : cur ? cur.textContent : '';
   $('#foot').hidden = !st.accounts.length && ui.view === 'home'; document.body.classList.toggle('empty', !st.accounts.length);
   const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, goals: vGoals, budget: vBudget, accounts: vAccounts, planning: () => '' }[ui.view] || vHome;
@@ -345,14 +345,15 @@ const typeName = k => L(MP.ACC_TYPES[k]);
 function vAdd() {
   const accOpts = sel => st.accounts.map(a => `<option value="${esc(a.id)}"${a.id === sel ? ' selected' : ''}>${esc(a.name)} (${typeName(a.type)})</option>`).join('');
   let imp;
-  if (!ui.imp) imp = `<label class="drop" id="drop"><input id="file" type="file" accept=".csv,.tsv,.txt,text/csv"><b>${T('בחרו קובץ CSV')}</b><span class="small">${T('או גררו אותו לכאן. רוב הבנקים וחברות האשראי מאפשרים להוריד את התנועות כקובץ. אם הורדתם קובץ Excel, פתחו אותו ושמרו בשם בפורמט CSV.')}</span></label>`;
-  if (!ui.imp) { if (BANK) imp += `<p class="small" style="margin-top:8px">${T('אפשר גם לחבר את הבנק או כרטיס האשראי, והתנועות יורדות לבד.')} <button class="sm" data-go="accounts">${T('חיבור אוטומטי לבנק')}</button></p>`; }
-  else {
+  if (ui.bud) imp = srcBar() + budImp();
+  else if (!ui.imp) imp = `<label class="drop" id="drop"><input id="file" type="file" accept=".csv,.tsv,.txt,.xlsx,.xlsm,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><b>${T('בחרו קובץ CSV או Excel')}</b><span class="small">${T('או גררו אותו לכאן. אפשר להעלות את התנועות שהורדתם מהבנק או מחברת האשראי, או קובץ תקציב שכבר בניתם ב-Excel, עם קטגוריות וסכומים.')}</span></label>`;
+  if (!ui.imp && !ui.bud) { if (BANK) imp += `<p class="small" style="margin-top:8px">${T('אפשר גם לחבר את הבנק או כרטיס האשראי, והתנועות יורדות לבד.')} <button class="sm" data-go="accounts">${T('חיבור אוטומטי לבנק')}</button></p>`; }
+  else if (ui.imp) {
     const I = ui.imp, m = I.map, an = I.an, r = MP.buildRows(an, m), F = k => L(MP.FIELDS[k]);
     const col = (k, none = true) => `<select data-map="${k}">${none ? `<option value="-1">${T('— ללא —')}</option>` : ''}${an.names.map((c, i) => `<option value="${i}"${m[k] === i ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
     const opt = (k, v, label) => `<option value="${v}"${m[k] === v ? ' selected' : ''}>${T(label)}</option>`;
     const ds = r.rows.map(x => x.date).sort();
-    imp = `<p><b>${esc(I.file)}</b> · ${T('{n} שורות נתונים', { n: an.body.length })}</p>
+    imp = srcBar() + `<p><b>${esc(I.file)}</b> · ${T('{n} שורות נתונים', { n: an.body.length })}</p>
       <div class="fm" style="margin-top:10px">
         <label>${T('לאיזה חשבון?')}<select id="impAcc">${accOpts(I.acc)}<option value="__new"${I.acc === '__new' ? ' selected' : ''}>${T('+ חשבון חדש')}</option></select></label>
         ${I.acc === '__new' ? `<label>${T('שם החשבון')}<input id="naName" value="${esc(I.naName)}"></label><label>${T('סוג')}<select id="naType">${['bank', 'card', 'cash', 'savings'].map(k => `<option value="${k}"${k === I.naType ? ' selected' : ''}>${typeName(k)}</option>`).join('')}</select></label>` : ''}
@@ -397,19 +398,75 @@ function vAdd() {
       <button class="pri" type="submit">${T('הוספה')}</button>
     </form><p class="small" style="margin-top:8px">${T('בקנייה בתשלומים הזינו את הסכום המלא. התקציב יראה אותה פעם אחת, והתזרים יפרוס את התשלומים. כשהפירוט מחברת האשראי ייובא, התשלומים יותאמו לקנייה הזו.')}</p>` : `<p class="small">${T('הוסיפו קודם חשבון (או ייבאו קובץ ותצרו חשבון תוך כדי).')}</p>`;
   const hist = st.imports.slice().reverse().map(i => `<tr><td class="num">${dHe(i.at.slice(0, 10))}</td><td>${esc(i.file)}</td><td>${esc(accName(i.acc))}</td><td class="num">${+i.added || 0}</td><td class="num">${+i.dup || 0}</td><td class="num">${+i.errors || 0}</td><td><button class="sm" data-undoimp="${esc(i.id)}">${T('ביטול ייבוא')}</button></td></tr>`).join('');
-  return `<div class="stack16">${rep}<div class="grid2">${win(T('ייבוא קובץ תנועות'), imp)}${win(T('הוספה ידנית'), manual)}</div>
+  return `<div class="stack16">${rep}${ui.bud ? win(T('ייבוא קובץ תנועות או תקציב'), imp) : `<div class="grid2">${win(T('ייבוא קובץ תנועות או תקציב'), imp)}${win(T('הוספה ידנית'), manual)}</div>`}
     ${hist ? win(T('ייבואים קודמים'), `<div class="scroll"><table><thead><tr><th>${T('תאריך')}</th><th>${T('קובץ')}</th><th>${T('חשבון')}</th><th class="num">${T('נוספו')}</th><th class="num">${T('כפולות')}</th><th class="num">${T('שגיאות')}</th><th></th></tr></thead><tbody>${hist}</tbody></table></div><p class="small" style="margin-top:6px">${T('"ביטול ייבוא" מוחק את השורות שהקובץ הוסיף, כדי שתוכלו לייבא אותו שוב עם התאמה אחרת.')}</p>`) : ''}</div>`;
 }
+/* a file can be bank/card transactions (CSV or Excel) or a budget someone already built in Excel */
 async function handleFile(file) {
   if (!file) return; if (file.size > 10e6) { toast(T('הקובץ גדול מדי. נסו לייצא תקופה קצרה יותר.')); return; }
-  if (/\.xlsx?$/i.test(file.name)) { toast(T('זה קובץ Excel. פתחו אותו ושמרו בשם בפורמט CSV, ואז ייבאו.')); return; }
-  const text = MP.decode(new Uint8Array(await file.arrayBuffer()));
-  const an = MP.analyze(text); if (an.error) { toast(an.error); return; }
-  const sameHdr = a => a.map && a.map.names === an.names.join('|');
+  if (/\.(xls|xlsb|ods|numbers)$/i.test(file.name)) { toast(T('את סוג הקובץ הזה אי אפשר לקרוא ישירות. פתחו אותו ב-Excel ושמרו בשם בפורמט xlsx או CSV, ואז ייבאו.')); return; }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let sheets;
+  if (/\.(xlsx|xlsm)$/i.test(file.name) || (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3)) {
+    try { sheets = (await window.MPX.read(bytes, window.MPX.browserInflate)).filter(x => !x.hidden).map(x => ({ name: x.name, rows: MP.sheetRows(x.rows), csv: window.MPX.toCSV(x.rows) })).filter(x => x.rows.length); }
+    catch (e) { toast(e && e.code === 'encrypted' ? T('הקובץ מוגן בסיסמה. הסירו את הסיסמה ב-Excel ונסו שוב.') : e && e.code === 'toobig' ? T('הקובץ גדול מדי. נסו לייצא תקופה קצרה יותר.') : T('לא הצלחנו לקרוא את קובץ ה-Excel. שמרו אותו בשם בפורמט CSV ונסו שוב.')); return; }
+    if (!sheets.length) { toast(T('לא נמצאו נתונים בקובץ ה-Excel.')); return; }
+  } else { const text = MP.decode(bytes); sheets = [{ name: '', rows: MP.parseCSV(text), csv: text }]; }
+  ui.src = { file: file.name, sheets, sheet: 0 }; ui.rep = null;
+  const k = Math.max(0, sheets.findIndex(x => detect(x).mode));
+  if (!openSheet(k)) ui.src = null;
+}
+/* what a sheet looks like: transactions (rows with dates) or a budget (category + amount) */
+function detect(sh) {
+  const an = MP.analyzeRows(sh.rows), n = an.error ? 0 : MP.buildRows(an, an.map).rows.length, bud = MP.analyzeBudget(sh.rows);
+  return { an, bud, mode: n >= 2 && n >= an.body.length * .5 ? 'tx' : !bud.error ? 'bud' : n ? 'tx' : '' };
+}
+function openSheet(k, mode) {
+  const S = ui.src, sh = S && S.sheets[k]; if (!sh) return false;
+  const D = detect(sh), m = mode || D.mode;
+  const err = !m ? (D.an.error || T('לא זיהינו בקובץ תנועות או תקציב. בדקו שיש בו שורות עם תאריך וסכום, או שורות עם קטגוריה וסכום.')) : m === 'bud' ? D.bud.error : D.an.error;
+  if (err) { toast(err); return false; }
+  S.sheet = k;
+  const fname = S.sheets.length > 1 ? `${S.file} · ${sh.name}` : S.file;
+  ui.imp = ui.bud = null;
+  if (m === 'bud') { ui.bud = { ...D.bud, file: fname }; render(); return true; }
+  const an = D.an, sameHdr = a => a.map && a.map.names === an.names.join('|');
   const guessAcc = st.accounts.find(sameHdr) || st.accounts.find(a => a.type === an.kind);
-  ui.imp = { file: file.name, text, an, map: { ...an.map }, acc: guessAcc ? guessAcc.id : '__new', naName: an.kind === 'card' ? T('כרטיס אשראי') : T('חשבון עו"ש'), naType: an.kind };
+  ui.imp = { file: fname, text: sh.csv, an, map: { ...an.map }, acc: guessAcc ? guessAcc.id : '__new', naName: an.kind === 'card' ? T('כרטיס אשראי') : T('חשבון עו"ש'), naType: an.kind };
   if (guessAcc && sameHdr(guessAcc)) { const { names, ...mm } = guessAcc.map; ui.imp.map = mm; }
-  ui.rep = null; render();
+  render(); return true;
+}
+function srcBar() {
+  const S = ui.src; if (!S) return '';
+  const sh = S.sheets.length > 1 ? `<label>${T('גיליון')}<select id="srcSheet">${S.sheets.map((x, i) => `<option value="${i}"${i === S.sheet ? ' selected' : ''}>${esc(x.name || T('גיליון {n}', { n: i + 1 }))}</option>`).join('')}</select></label>` : '';
+  return `<div class="fm" style="margin-bottom:12px">${sh}<label>${T('מה יש בקובץ?')}<select id="srcMode"><option value="tx"${ui.imp ? ' selected' : ''}>${T('תנועות מהבנק או מהאשראי')}</option><option value="bud"${ui.bud ? ' selected' : ''}>${T('תקציב שכבר בניתם: קטגוריות וסכומים')}</option></select></label></div>`;
+}
+function budImp() {
+  const B = ui.bud, cur = st.settings.cur, on = B.items.filter(x => x.on);
+  const tot = d => on.filter(x => x.dir === d).reduce((a, x) => a + x.amount, 0);
+  const colSel = `<label>${T('עמודת הסכום')}<select id="budCol">${B.months >= 2 ? `<option value="months"${B.col === 'months' ? ' selected' : ''}>${T('ממוצע של עמודות החודשים ({n})', { n: B.months })}</option>` : ''}${B.cols.map(c => `<option value="${c.i}"${c.i === B.col ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>`;
+  const scSel = B.col === 'months' ? '' : `<label>${T('הסכומים בעמודה הם')}<select id="budScale"><option value="1"${B.scale === 1 ? ' selected' : ''}>${T('לחודש')}</option><option value="12"${B.scale === 12 ? ' selected' : ''}>${T('לשנה (יחולקו ב-12)')}</option></select></label>`;
+  const dirOpt = (it, v, l) => `<option value="${v}"${it.dir === v ? ' selected' : ''}>${T(l)}</option>`;
+  const catSel = (it, k) => it.dir === 'save' ? `<span class="small">${T('יעד החיסכון החודשי')}</span>` : `<select data-bi="${k}|cat" style="min-width:180px" aria-label="${T('קטגוריה')}">${(it.dir === 'in' ? MP.CAT_IN : MP.CAT_OUT).map(c => `<option value="${esc(c)}"${c === it.cat ? ' selected' : ''}>${esc(L(c))}</option>`).join('')}</select>`;
+  const rows = B.items.map((it, k) => `<tr${it.on ? '' : ' style="opacity:.5"'}><td><input type="checkbox" data-bi="${k}|on"${it.on ? ' checked' : ''} aria-label="${T('לכלול את השורה')}"></td><td class="small">${it.line}</td><td>${esc(it.label)}</td><td class="num">${esc(fc(it.amount, cur))}</td><td><select data-bi="${k}|dir" style="min-width:110px" aria-label="${T('סוג')}">${dirOpt(it, 'out', 'הוצאה')}${dirOpt(it, 'in', 'הכנסה')}${dirOpt(it, 'save', 'חיסכון')}</select></td><td>${catSel(it, k)}</td></tr>`).join('');
+  return `<p><b>${esc(B.file)}</b> · ${T('{n} שורות עם קטגוריה וסכום', { n: B.items.length })}</p>
+    <div class="fm" style="margin-top:10px">${colSel}${scSel}</div>
+    <h3>${T('תצוגה מקדימה')}</h3><p class="small">${T('בדקו את הסוג והקטגוריה של כל שורה. אפשר להוריד את הסימון משורות שלא צריך.')}</p>
+    <div class="scroll"><table><thead><tr><th></th><th>${T('שורה')}</th><th>${T('בקובץ')}</th><th class="num">${T('בחודש')}</th><th>${T('סוג')}</th><th>${T('קטגוריה')}</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="small" style="margin-top:8px">${T('בחודש: הוצאות {o}, הכנסות {i}, חיסכון {s}.', { o: esc(fc(tot('out'), cur)), i: esc(fc(tot('in'), cur)), s: esc(fc(tot('save'), cur)) })}</p>
+    <div class="row" style="margin-top:12px"><button class="pri" data-act="do-budget"${on.length ? '' : ' disabled'}>${T('שמירת התקציב ({n} שורות)', { n: on.length })}</button><button data-act="cancel-import">${T('ביטול')}</button></div>
+    <p class="small" style="margin-top:6px">${T('ההוצאות נכנסות לתקציב החודשי של כל קטגוריה (שורות באותה קטגוריה מתחברות), שורות החיסכון קובעות את יעד החיסכון החודשי, וההכנסות נשמרות כהכנסה המתוכננת. התנועות עצמן לא משתנות, ואפשר לשנות כל סכום אחר כך במסך התקציב.')}</p>`;
+}
+function budRedo(o) {
+  const B = ui.bud, S = ui.src, nb = MP.analyzeBudget(S.sheets[S.sheet].rows, o); if (nb.error) { toast(nb.error); return; }
+  for (const it of nb.items) { const old = B.items.find(x => x.line === it.line); if (old) { it.on = old.on; it.dir = old.dir; it.cat = old.cat; } }
+  ui.bud = { ...nb, file: B.file }; render();
+}
+function doBudget() {
+  const B = ui.bud; if (!B) return;
+  const r = MP.applyBudget(st, B.items);
+  ui.bud = ui.src = null; save(); go('budget');
+  toast(T('התקציב נשמר: {n} קטגוריות, {a} בחודש.', { n: r.cats, a: f0(r.out) }));
 }
 function doImport() {
   const I = ui.imp; if (!I) return;
@@ -421,7 +478,7 @@ function doImport() {
   acc.map = { ...I.map, names: I.an.names.join('|') };
   saveRaw(res.imp.id, res.raw);
   ui.rep = { file: I.file, acc: acc.name, added: res.added.length, dup: res.dup, review: res.review, errors: res.errors, skipped: res.skipped, sameFile: res.sameFile };
-  ui.imp = null; const last = res.added.map(t => t.date).sort().pop(); if (last) ui.ym = last.slice(0, 7);
+  ui.imp = ui.src = null; const last = res.added.map(t => t.date).sort().pop(); if (last) ui.ym = last.slice(0, 7);
   save(); render();
 }
 
@@ -539,7 +596,7 @@ function vBudget() {
   const keep = v.net, goalTxt = !g ? T('הגדירו יעד חיסכון חודשי כדי לעקוב אחריו.') : !v.inc ? T('עוד אין הכנסות בחודש הזה.') : keep >= g ? `<span class="f ok">${T('היעד הושג')}</span> ${T('נשארו {a}, {b} מעל היעד.', { a: f0(keep), b: f0(keep - g) })}` : `<span class="f warn">${T('חסרים {a}', { a: f0(g - Math.max(keep, 0)) })}</span> ${T('כדי לחסוך {g}, צריך להוציא עד {m}.', { g: f0(g), m: f0(Math.max(v.inc - g, 0)) })}`;
   return `<div class="stack16">
     <div class="row" style="justify-content:space-between">${mnav(ym)}</div>
-    <div class="kpis"><div class="kpi"><div class="lbl">${T('הכנסות')}</div><b class="v pos">${f0(v.inc)}</b></div><div class="kpi"><div class="lbl">${T('הוצאות')}</div><b class="v">${f0(v.exp)}</b><span class="sub">${T('לפי מועד העסקה')}</span></div><div class="kpi"><div class="lbl">${T('נשאר')}</div><b class="v ${v.net < 0 ? 'neg' : ''}">${f0(v.net)}</b>${v.saved ? `<span class="sub">${T('מתוכם הועברו לחיסכון {a}', { a: f0(v.saved) })}</span>` : ''}</div><div class="kpi"><div class="lbl">${T('צרכים מול רצונות')}</div><span style="font-size:20px;font-weight:700">${T('צרכים {a}% · רצונות {b}%', { a: v.exp ? Math.round(n / v.exp * 100) : 0, b: v.exp ? Math.round(w / v.exp * 100) : 0 })}</span><span class="sub">${T('מתוך ההוצאות. צרכים: דיור, מזון, תחבורה, חשבונות, ביטוח, בריאות, חינוך, חובות')}</span></div></div>
+    <div class="kpis"><div class="kpi"><div class="lbl">${T('הכנסות')}</div><b class="v pos">${f0(v.inc)}</b>${+st.settings.planInc > 0 ? `<span class="sub">${T('מתוכנן {a} בחודש', { a: f0(+st.settings.planInc) })}</span>` : ''}</div><div class="kpi"><div class="lbl">${T('הוצאות')}</div><b class="v">${f0(v.exp)}</b><span class="sub">${T('לפי מועד העסקה')}</span></div><div class="kpi"><div class="lbl">${T('נשאר')}</div><b class="v ${v.net < 0 ? 'neg' : ''}">${f0(v.net)}</b>${v.saved ? `<span class="sub">${T('מתוכם הועברו לחיסכון {a}', { a: f0(v.saved) })}</span>` : ''}</div><div class="kpi"><div class="lbl">${T('צרכים מול רצונות')}</div><span style="font-size:20px;font-weight:700">${T('צרכים {a}% · רצונות {b}%', { a: v.exp ? Math.round(n / v.exp * 100) : 0, b: v.exp ? Math.round(w / v.exp * 100) : 0 })}</span><span class="sub">${T('מתוך ההוצאות. צרכים: דיור, מזון, תחבורה, חשבונות, ביטוח, בריאות, חינוך, חובות')}</span></div></div>
     <div class="grid2">${win(T('לאן הולך הכסף'), cats, T('הקלידו תקציב לכל קטגוריה'))}
     <div class="stack16">${win(T('יעד חיסכון'), `<div class="row"><label>${T('יעד חיסכון חודשי')}<input id="goal" type="number" min="0" step="any" value="${g || ''}" placeholder="0"></label><button data-act="goal20">${T('20% מההכנסה')}</button></div><p style="margin-top:10px">${goalTxt}</p>`)}
     ${win(T('6 חודשים אחרונים'), `<div class="leg" style="margin-bottom:6px"><span><i class="sw" style="background:var(--good)"></i>${T('הכנסות')}</span><span><i class="sw" style="background:var(--accent)"></i>${T('הוצאות')}</span></div>${trend}`)}</div></div></div>`;
@@ -567,7 +624,6 @@ function vAccounts() {
 
 /* ---------- automatic bank sync (Windows program only) ---------- */
 const BANK = window.moneyplanBank || null;
-const RELEASES = 'https://github.com/ed5747970/EliFintech/releases';
 const STEP = { INITIALIZING: 'מכין את הדפדפן…', START_SCRAPING: 'פותח את אתר הבנק…', LOGGING_IN: 'נכנס לחשבון…', LOGIN_SUCCESS: 'נכנס. מוריד תנועות…', LOGIN_FAILED: 'הכניסה נכשלה', CHANGE_PASSWORD: 'הבנק מבקש להחליף סיסמה', END_SCRAPING: 'מסיים…', TERMINATING: 'סוגר את הדפדפן…' };
 const ERR = {
   INVALID_PASSWORD: 'הבנק דחה את פרטי הכניסה. בדקו את שם המשתמש והסיסמה ועדכנו אותם.',
@@ -587,7 +643,7 @@ const when = s => s ? new Date(s).toLocaleString(LOC, { day: 'numeric', month: '
 const UNOFFICIAL = () => `<div class="finding" style="background:var(--warn-soft);border-color:transparent"><div class="dot" style="background:var(--warn)"></div><div class="body small" style="color:var(--ink)"><b>${T('חיבור לא רשמי, על אחריותכם')}</b><br>${T('הבנקים לא מציעים חיבור רשמי לאנשים פרטיים. התוכנה נכנסת לאתר הבנק בשמכם עם שם המשתמש והסיסמה שלכם, בחלון דפדפן נסתר במחשב הזה, בעזרת הספרייה החופשית israeli-bank-scrapers. זה עלול להפסיק לעבוד כשהבנק משנה את האתר, וייתכן שתנאי השימוש של הבנק לא מתירים זאת.')}<br>${T('פרטי הכניסה מוצפנים בהצפנה של Windows ונשמרים רק במחשב הזה. הם נשלחים רק לאתר הבנק עצמו, ולא לשום מקום אחר. הם לא נכללים בקובץ הגיבוי.')}</div></div>`;
 
 function bankWin() {
-  if (!BANK) return win(T('חיבור אוטומטי לבנק'), `<p class="small">${T('בתוכנה ל-Windows אפשר לחבר בנק או כרטיס אשראי, והתנועות יורדות לבד בלחיצה על "סנכרון עכשיו". באתר מייבאים קובץ CSV מהבנק.')} <a href="${RELEASES}/latest" target="_blank" rel="noopener">${T('הורדת התוכנה ל-Windows')}</a></p>`);
+  if (!BANK) return win(T('חיבור אוטומטי לבנק'), `<p class="small">${T('באתר מייבאים את התנועות מקובץ CSV שמורידים מאתר הבנק או חברת האשראי.')}</p>`);
   const info = ui.bankInfo || {};
   const rows = st.conns.map(c => {
     const accs = Object.values(c.accMap || {}).filter(id => st.accounts.some(a => a.id === id)).map(accName);
@@ -684,9 +740,9 @@ function openSettings() {
     <label>${T('כרית ביטחון בעו"ש')}<input id="sBuf" type="number" min="0" step="any" value="${s.buffer || ''}" placeholder="0"></label></div>
     <p class="small" style="margin-top:6px">${T('שער ההמרה משמש רק לתנועות שנרשמו במטבע אחר.')} <a href="https://www.boi.org.il/roles/markets/exchangerates/" target="_blank" rel="noopener">${T('שערים יציגים של בנק ישראל')}</a>. ${fx.last ? `<button type="button" class="link" data-act="fx-fill">${T('מילוי לפי השערים העדכניים')}</button>. ` : ''}${T('כרית הביטחון היא הסכום שתמיד יישאר בעו"ש, והיא מורדת מהסכום הפנוי להקצאה.')}</p>
     <div class="row" style="margin-top:12px"><button class="pri" data-act="save-settings">${T('שמירה')}</button><button data-act="close">${T('סגירה')}</button></div>
-    <div class="sect"><b>${T('גיבוי והעברה')}</b><p class="small">${T('הנתונים נשמרים רק במכשיר הזה. קובץ גיבוי מאפשר להעביר אותם למחשב אחר, לדפדפן אחר, או בין האתר לתוכנה.')}</p>
+    <div class="sect"><b>${T('גיבוי והעברה')}</b><p class="small">${T('הנתונים נשמרים רק במכשיר הזה. קובץ גיבוי מאפשר להעביר אותם למחשב אחר, לטלפון או לדפדפן אחר.')}</p>
       <div class="row" style="margin-top:8px"><button data-act="backup">${T('שמירת גיבוי')}</button><label class="btn" style="color:var(--ink)">${T('טעינת גיבוי')}<input id="bload" type="file" accept=".json,application/json" hidden></label></div></div>
-    ${window.moneyplanDesktop ? '' : `<div class="sect"><b>${T('התקנה במחשב')}</b><p class="small">${T('התוכנה ל-Windows עובדת בלי דפדפן ויכולה להוריד תנועות מהבנק ומכרטיסי האשראי לבד. אפשר גם להתקין את האתר כאפליקציה (בכרום או Edge: כפתור "התקנה" למעלה, או בתפריט › "התקנת אפליקציה"). האתר המותקן לא מתחבר לבנק.')}</p><div class="row" style="margin-top:8px"><a class="btn" href="${RELEASES}/latest" target="_blank" rel="noopener">${T('הורדה ל-Windows')}</a></div></div>`}
+    ${window.moneyplanDesktop ? '' : `<div class="sect"><b>${T('קיצור דרך לאתר')}</b><p class="small">${T('אפשר להוסיף את האתר למסך הבית או למחשב כמו אפליקציה, בלי להוריד שום תוכנה (בכרום או Edge: כפתור "התקנה" למעלה, או בתפריט › "התקנת אפליקציה"; באייפון: שיתוף › "הוספה למסך הבית").')}</p></div>`}
     <div class="sect"><b>${T('משק בית לדוגמה')}</b><p class="small">${T('טוען נתונים פיקטיביים: שני חשבונות, כרטיס אשראי, משכורות, שכירות, משכנתא, זיכוי וקנייה ב-12 תשלומים. הנתונים שלכם יימחקו.')}</p><div class="row" style="margin-top:8px"><button data-act="demo">${T('טעינת הדוגמה')}</button></div></div>
     <div class="sect"><b>${T('מחיקת כל הנתונים')}</b><p class="small">${T('מוחק את כל החשבונות, התנועות וההגדרות במכשיר הזה. אי אפשר לבטל.')}</p><div class="row" style="margin-top:8px"><button data-act="wipe" id="wipe">${T('מחק הכול')}</button></div></div>`);
 }
@@ -789,7 +845,8 @@ document.addEventListener('click', e => {
     case 'm-1': ui.ym = MP.addM(ui.ym, -1); render(); break;
     case 'm+1': ui.ym = MP.addM(ui.ym, 1); render(); break;
     case 'do-import': doImport(); break;
-    case 'cancel-import': ui.imp = null; render(); break;
+    case 'cancel-import': ui.imp = ui.bud = ui.src = null; render(); break;
+    case 'do-budget': doBudget(); break;
     case 'close-rep': ui.rep = null; render(); break;
     case 'add-acc': { const n = $('#naN').value.trim(); if (!n) { $('#naN').focus(); return; } MP.addAccount(st, { name: n, type: $('#naT').value, cur: st.settings.cur }); save(); render(); break; }
     case 'goal20': { const v = MP.budgetView(st, ui.ym); if (!v.inc) { toast(T('אין הכנסות בחודש הזה.')); return; } st.settings.goal = Math.round(v.inc * .2 / 10) * 10; save(); render(); break; }
@@ -821,6 +878,17 @@ document.addEventListener('change', e => {
     return;
   }
   if (d.map) { const I = ui.imp; I.map[d.map] = ['mode', 'sign', 'dfmt', 'cur'].includes(d.map) ? t.value : +t.value; render(); return; }
+  if (t.id === 'srcSheet') { if (!openSheet(+t.value)) render(); return; }
+  if (t.id === 'srcMode') { if (!openSheet(ui.src.sheet, t.value)) render(); return; }
+  if (t.id === 'budCol') { budRedo({ col: t.value === 'months' ? 'months' : +t.value }); return; }
+  if (t.id === 'budScale') { budRedo({ col: ui.bud.col, scale: +t.value }); return; }
+  if (d.bi) {
+    const [k, f] = d.bi.split('|'), it = ui.bud && ui.bud.items[+k]; if (!it) return;
+    if (f === 'on') it.on = t.checked;
+    else if (f === 'dir') { it.dir = t.value; it.cat = t.value === 'in' ? MP.guessCat(it.label, 1) : MP.budgetCat(it.label); }
+    else if (f === 'cat') it.cat = t.value;
+    render(); return;
+  }
   if (t.id === 'impAcc') { ui.imp.acc = t.value; const a = st.accounts.find(x => x.id === t.value); if (a && a.map && a.map.names === ui.imp.an.names.join('|')) { const { names, ...mm } = a.map; ui.imp.map = mm; } render(); return; }
   if (t.id === 'naType') { ui.imp.naType = t.value; if (t.value === 'card') ui.imp.map.sign = 'plusout'; render(); return; }
   if (t.id === 'naName') { ui.imp.naName = t.value; return; }
@@ -865,10 +933,9 @@ if (fxDue()) fxRefresh();
 setInterval(() => { if (!document.hidden) fxRefresh(); }, FX_EVERY);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && fxDue()) fxRefresh(); });
 window.addEventListener('online', () => fxRefresh());
-/* website only: install as an app, and a link to the Windows program (which can also sync banks) */
+/* website only: offer to install the site as an app (PWA) */
 let instEvt = null;
 if (!window.moneyplanDesktop) {
-  $('#dlBtn').hidden = false; $('#dlBtn').title = T('התוכנה ל-Windows יכולה גם להוריד תנועות מהבנק לבד');
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; $('#instBtn').hidden = false; $('#instBtn').title = T('התקנת האתר כאפליקציה במכשיר הזה'); });
   window.addEventListener('appinstalled', () => { instEvt = null; $('#instBtn').hidden = true; });
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });

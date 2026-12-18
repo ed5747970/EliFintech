@@ -1,12 +1,11 @@
-/* Security checks: crafted backup files, the page's content security policy, and the Windows program's
-   window and bank-function guards. Run: npm test */
+/* Security checks: crafted backup files, the page's content security policy and the website workflow.
+   Run: npm test */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const MP = require('../web/js/core.js');
 const { makeHousehold } = require('../web/js/sample.js');
-const { isAppUrl, isSafeExternal, INDEX_URL } = require('../security.js');
 
 const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -90,32 +89,9 @@ test('ids in the page templates are always escaped', () => {
   assert.equal(bad, null, 'unescaped id: ' + bad);
 });
 
-test('the Windows program only trusts its own page and only opens https links', () => {
-  assert.ok(isAppUrl(INDEX_URL)); assert.ok(isAppUrl(INDEX_URL + '#x')); assert.ok(isAppUrl(INDEX_URL + '?a=1'));
-  assert.ok(!isAppUrl('file:///C:/Users/me/Downloads/evil.html'));
-  assert.ok(!isAppUrl(INDEX_URL.replace('index.html', 'other.html')));
-  assert.ok(!isAppUrl('https://example.com/web/index.html')); assert.ok(!isAppUrl(undefined)); assert.ok(!isAppUrl(''));
-  assert.ok(isSafeExternal('https://www.boi.org.il/x'));
-  for (const u of ['http://example.com', 'file:///C:/Windows/System32/calc.exe', 'javascript:alert(1)', 'ms-settings:', 'smb://host/share', 'https://user:pw@evil.com']) assert.ok(!isSafeExternal(u), u);
-});
-
-test('the Windows program window and bank functions are locked down', () => {
-  const main = read('main.js'), desk = read('bank/desktop.js'), pre = read('preload.js');
-  for (const s of ['contextIsolation: true', 'sandbox: true', 'nodeIntegration: false', 'webviewTag: false', "on('will-navigate'", 'setPermissionRequestHandler', 'isAppUrl']) assert.ok(main.includes(s), 'main.js misses ' + s);
-  assert.ok(/ipcMain\.handle\('fx:get'[\s\S]{0,80}fromApp\(e\)/.test(main), 'fx:get must check the sender');
-  assert.ok(!/startsWith\('file:'\)/.test(main + desk), 'any file: page must not be trusted');
-  assert.ok(/MONEYPLAN_BROWSER: ''/.test(desk) && /app\.isPackaged/.test(desk), 'browser override must be off in the installed program');
-  /* the page can never read saved bank logins back */
-  assert.ok(!/decrypt|logins\[/.test(pre));
-  const json = JSON.parse(read('package.json'));
-  assert.ok(json.build.files.includes('security.js'));
-});
-
-test('ids that name built-in object parts are refused, in the page data and in the saved bank logins', () => {
+test('ids that name built-in object parts are refused in the page data', () => {
   const clean = MP.sanitize({ accounts: [{ id: '__proto__', name: 'x' }, { id: 'constructor', name: 'y' }, { id: 'a1', name: 'z' }] });
   assert.deepEqual(clean.accounts.map(a => a.id), ['a1']);
-  const desk = read('bank/desktop.js');
-  assert.ok(/Object\.create\(null\)/.test(desk) && /own\(L\.SCRAPERS, company\)/.test(desk) && /own\(st\.logins, id\)/.test(desk));
 });
 
 test('amounts too big to be real numbers are refused on import', () => {
@@ -128,18 +104,12 @@ test('the page refuses to run inside another site\'s frame', () => {
   assert.ok(/window\.top !== window\.self/.test(read('web/js/app.js')));
 });
 
-test('the installed program is built with Electron\'s security switches (fuses)', () => {
-  const f = JSON.parse(read('package.json')).build.electronFuses;
-  assert.equal(f.runAsNode, false); assert.equal(f.enableNodeOptionsEnvironmentVariable, false); assert.equal(f.enableNodeCliInspectArguments, false);
-  assert.equal(f.onlyLoadAppFromAsar, true); assert.equal(f.enableEmbeddedAsarIntegrityValidation, true); assert.equal(f.enableCookieEncryption, true);
-});
-
-test('build workflows pin actions to exact commits and only the release step can write', () => {
-  for (const f of ['website.yml', 'windows.yml']) {
+test('the website workflow pins actions to exact commits and cannot write to the code', () => {
+  for (const f of ['website.yml']) {
     const y = read('.github/workflows/' + f);
     for (const m of y.matchAll(/uses:\s*(\S+)/g)) assert.ok(/@[0-9a-f]{40}$/.test(m[1]), `${f}: ${m[1]} is not pinned`);
   }
-  const w = read('.github/workflows/windows.yml');
+  const w = read('.github/workflows/website.yml');
   assert.ok(/^permissions:\s*\n\s+contents: read/m.test(w));
-  assert.equal((w.match(/contents: write/g) || []).length, 1);
+  assert.ok(!/contents: write/.test(w));
 });
