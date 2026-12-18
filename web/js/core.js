@@ -953,7 +953,8 @@ MP.insights = function (st, today) {
   for (const s of st._series || []) {
     if (s.sign > 0) continue;
     const first = st.txns.find(t => t.id === s.ids[0]);
-    if (!first || diffDays(first.date, today) > 70 || !(s.cat === 'מנויים' || RE.sub.test(s.desc) || s.standing)) continue;
+    /* items the person just told the chat assistant about are not news to them */
+    if (!first || String(first.fp || '').startsWith('chat-') || diffDays(first.date, today) > 70 || !(s.cat === 'מנויים' || RE.sub.test(s.desc) || s.standing)) continue;
     const m = toMain(st, s.last.amount, s.last.cur);
     out.push({ id: 'new|' + s.key, type: 'newSub', tone: 'warn', cat: s.cat, amount: round2(m * 12), title: T('חיוב קבוע חדש: {d}', { d: s.desc }), text: T('{a} בחודש מאז {date}, כלומר {y} בשנה. אם הצטרפתם רק לניסיון, זה הזמן לבטל.', { a: fmtN(m, cur), date: dmy(first.date), y: fmtN(m * 12, cur) }), go: 'tx' });
   }
