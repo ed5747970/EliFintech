@@ -146,10 +146,10 @@ function render() {
   $('#demo').hidden = !st.demo;
   $('#stat').textContent = T('סכומים ב{cur} · היום {d}', { cur: T(CURS[st.settings.cur] || st.settings.cur), d: dHe(TODAY) });
   $('#foot').textContent = gs.on ? T('הנתונים שמורים בדפדפן הזה וב-Google Drive שלכם.') : window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
-  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.14.0' });
+  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.15.0' });
   const cur = $(`#tabs [data-go="${ui.view}"] [data-t]`); $('#ptitle').textContent = !st.accounts.length && ui.view === 'home' ? T('ברוכים הבאים') : cur ? cur.textContent : '';
   $('#foot').hidden = !st.accounts.length && ui.view === 'home'; document.body.classList.toggle('empty', !st.accounts.length);
-  const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, goals: vGoals, budget: vBudget, accounts: vAccounts, planning: () => '' }[ui.view] || vHome;
+  const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, goals: vGoals, budget: vBudget, subs: vSubs, cal: vCal, sum: vSum, accounts: vAccounts, planning: () => '' }[ui.view] || vHome;
   WI = 0; $('#view').innerHTML = V(); fxRender();
   if (ui.view === 'home' && ui.animated !== 'home') countUp(); ui.animated = ui.view;
   if (ui.view === 'planning') window.MPPlanningUI.mount({ st, today: TODAY, save, toast });
@@ -324,6 +324,10 @@ function vHome() {
   const att = [];
   if (h.reviews) att.push(`<div class="alert"><span class="dot" style="background:var(--warn)"></span><div class="body"><b>${T('{n} תנועות ממתינות לבדיקה', { n: h.reviews })}</b> <span class="small">${T('התאמות שהמערכת לא בטוחה בהן. עד שתאשרו, המדדים מסומנים כחלקיים.')}</span></div><button class="sm" data-go="review">${T('לבדיקה')}</button></div>`);
   const miss = MP.missingFx(st); if (miss.length) att.push(`<div class="alert"><span class="dot" style="background:var(--bad)"></span><div class="body"><b>${T('חסר שער המרה ל-{c}', { c: esc(miss.join(', ')) })}</b> <span class="small">${T('עד שתזינו שער, הסכומים נספרים כאילו הם בשקלים.')}</span></div><button class="sm" data-act="settings">${T('הגדרות')}</button></div>`);
+  const pm = MP.addM(TODAY.slice(0, 7), -1);
+  if (+TODAY.slice(8) <= 10 && MP.monthSummary(st, pm).has) att.push(`<div class="alert"><span class="dot" style="background:var(--accent)"></span><div class="body"><b>${T('סיכום {m} מוכן', { m: mName(pm) })}</b> <span class="small">${T('כמה נכנס, כמה יצא ומה השתנה, במבט אחד.')}</span></div><button class="sm" data-act="sum-prev">${T('לסיכום')}</button></div>`);
+  const rises = MP.subscriptions(st, TODAY).rises;
+  if (rises.length) att.push(`<div class="alert"><span class="dot" style="background:var(--warn)"></span><div class="body"><b>${rises.length === 1 ? T('"{n}" התייקר ב-{p}%', { n: esc(rises[0].desc), p: rises[0].rise.pct }) : T('{n} חיובים קבועים התייקרו', { n: rises.length })}</b> <span class="small">${rises.length === 1 ? T('מ-{a} ל-{b} בחודש. אולי כדאי להתקשר ולבקש את המחיר הקודם.', { a: f2(rises[0].rise.from), b: f2(rises[0].rise.to) }) : T('למשל "{d}". כדאי לבדוק.', { d: esc(rises[0].desc) })}</span></div><button class="sm" data-go="subs">${T('לבדיקה')}</button></div>`);
   const o = MP.opportunities(st, TODAY), top = o.ops.filter(x => x.status === 'open').slice(0, 3);
   const opsHtml = top.length ? `<ul class="opl">${top.map(x => `<li><b>${esc(x.title)}</b><span class="opl-v">${x.monthly ? `<span class="num">≈ ${f0(x.monthly)}</span> ${T('בחודש')} <span class="f gray">${T('אומדן')}</span>` : ''}</span><button class="link" data-go="ops">${T('לבדיקה')}</button></li>`).join('')}</ul>
     ${o.totals.potential ? `<p class="small">${T('סך הכול עד {m} בחודש, לפי אומדן.', { m: f0(o.totals.potential) })}</p>` : ''}<button class="sm" data-go="ops">${T('לכל ההזדמנויות')}</button>`
@@ -693,6 +697,95 @@ function vGoals() {
   return `<div class="stack16">${kpis}${sum ? `<div class="alerts">${sum}</div>` : ''}
     ${win(T('היעדים שלכם'), `<div class="goals">${list}</div>${n ? how : ''}`, n ? T('{n} יעדים', { n }) : '')}
     ${win(T('יעד חדש'), goalForm('goalNew'))}</div>`;
+}
+/* ---------- v2.14: subscriptions and fixed charges ---------- */
+const SUBM = { cancel: ['bad', 'לבטל'], keep: ['ok', 'בסדר'] };
+function vSubs() {
+  if (!st.accounts.length) return vLanding();
+  const s = MP.subscriptions(st, TODAY), F = ui.subF || 'all';
+  const kpis = `<div class="kpis">
+    <div class="kpi"><div class="lbl">${T('חיובים קבועים בחודש')}</div><b class="v">${f0(s.monthly)}</b><span class="sub">${T('{n} חיובים פעילים', { n: s.active.length })}</span></div>
+    <div class="kpi"><div class="lbl">${T('בשנה')}</div><b class="v">${f0(s.yearly)}</b><span class="sub">${T('מתוכם מנויים: {a} בחודש', { a: f0(s.subsMonthly) })}</span></div>
+    <div class="kpi"><div class="lbl">${T('סימנתם לביטול')}</div><b class="v ${s.cancelMonthly ? 'pos' : ''}">${f0(s.cancelYearly)}</b><span class="sub">${s.cancelMonthly ? T('חיסכון בשנה ({a} בחודש)', { a: f0(s.cancelMonthly) }) : T('סמנו "לבטל" ליד מה שמיותר')}</span></div></div>`;
+  const al = [];
+  for (const i of s.rises.slice(0, 3)) al.push(`<div class="alert"><span class="dot" style="background:var(--warn)"></span><div class="body"><b>${T('"{n}" התייקר ב-{p}%', { n: esc(i.desc), p: i.rise.pct })}</b> <span class="small">${T('מ-{a} ל-{b} בחודש. אולי כדאי להתקשר ולבקש את המחיר הקודם.', { a: f2(i.rise.from), b: f2(i.rise.to) })}</span></div><button class="sm" data-sub="${esc(i.key)}|keep">${T('בסדר, ראיתי')}</button></div>`);
+  const list = s.active.filter(i => F === 'all' || (F === 'sub' ? i.sub : F === 'cancel' ? i.mark === 'cancel' : !i.sub));
+  const row = i => `<li class="sub-r${i.mark === 'cancel' ? ' cx' : ''}">
+    <div class="txd">${cic(i.cat)}<div><b>${esc(i.desc)}</b>${i.rise && i.mark !== 'keep' ? ` <span class="f warn">${T('התייקר')}</span>` : ''}${i.mark ? ` <span class="f ${SUBM[i.mark][0]}">${T(SUBM[i.mark][1])}</span>` : ''}
+      <div class="small">${esc(L(i.cat))} · ${esc(i.accName)}${i.next ? ' · ' + T('הבא בערך ב-{d}', { d: dSh(i.next) }) : ''}</div></div></div>
+    <div class="sub-v"><b class="num">${f2(i.monthly)}</b><span class="small num">${T('{a} בשנה', { a: f0(i.yearly) })}</span></div>
+    <div class="sub-a">${i.mark === 'cancel' ? `<button class="sm" data-sub="${esc(i.key)}|">${T('בטל סימון')}</button>` : `<button class="sm" data-sub="${esc(i.key)}|cancel">${T('לבטל')}</button>`}${i.mark !== 'keep' && i.mark !== 'cancel' ? `<button class="sm ghost" data-sub="${esc(i.key)}|keep">${T('בסדר')}</button>` : ''}</div></li>`;
+  const tab = (k, l, n) => `<button data-act="subf" data-n="${k}" aria-pressed="${F === k}">${T(l)}${n !== undefined ? ` <span class="q">${n}</span>` : ''}</button>`;
+  const seg = `<div class="seg" role="group" aria-label="${T('סינון')}">${tab('all', 'הכול', s.active.length)}${tab('sub', 'מנויים', s.active.filter(i => i.sub).length)}${tab('fixed', 'הוראות קבע ושאר', s.active.filter(i => !i.sub).length)}${tab('cancel', 'לביטול', s.active.filter(i => i.mark === 'cancel').length)}</div>`;
+  const body = s.active.length ? `<div class="ph">${seg}</div>${list.length ? `<ul class="sub-l">${list.map(row).join('')}</ul>` : `<p class="small">${T('אין חיובים בסינון הזה.')}</p>`}`
+    : `<p class="small">${T('עוד לא זוהו חיובים קבועים. ייבאו לפחות חודשיים של תנועות מהבנק ומכרטיס האשראי, ונמצא כאן את כל מה שיורד כל חודש.')}</p>`;
+  const stopped = s.stopped.length ? win(T('הפסיקו לרדת'), `<p class="small" style="margin-bottom:8px">${T('חיובים שהיו קבועים ולא הופיעו ביותר מחודשיים. אם ביטלתם אותם, כל הכבוד.')}</p><ul class="sub-l">${s.stopped.map(i => `<li class="sub-r"><div class="txd">${cic(i.cat)}<div><b>${esc(i.desc)}</b><div class="small">${T('אחרון ב-{d}', { d: dHe(i.last) })}</div></div></div><div class="sub-v"><b class="num">${f2(i.monthly)}</b><span class="small num">${T('{a} בשנה', { a: f0(i.yearly) })}</span></div><div></div></li>`).join('')}</ul>`) : '';
+  const how = `<details class="how"><summary>${T('איך זה חושב?')}</summary><p class="small" style="margin-top:6px">${T('חיוב נחשב קבוע אם הוא הוראת קבע, מנוי מוכר, או חיוב באותו סכום בערך שחוזר כל חודש לפחות חודשיים. קניות בסופר, דלק ומסעדות לא נכללים גם אם הם חוזרים. "התייקר" מופיע כשהחיוב האחרון גבוה ב-3% או יותר מהרגיל. הסכום לשנה הוא החיוב האחרון כפול 12.')}</p></details>`;
+  return `<div class="stack16">${kpis}${al.length ? `<div class="alerts">${al.join('')}</div>` : ''}${win(T('כל מה שיורד כל חודש'), body + how, s.active.length ? T('{n} חיובים', { n: s.active.length }) : '')}${stopped}</div>`;
+}
+
+/* ---------- v2.14: charges calendar for the next 30 days ---------- */
+const NFk = () => new Intl.NumberFormat(LOC, { notation: 'compact', maximumFractionDigits: 1 });
+function vCal() {
+  if (!st.accounts.length) return vLanding();
+  const c = MP.calendar(st, TODAY, 30), nk = NFk(), sel = ui.calDay && c.cells.find(x => x.date === ui.calDay) ? ui.calDay : null;
+  const al = [];
+  if (!c.hasBalance) al.push(`<div class="alert"><span class="dot" style="background:var(--warn)"></span><div class="body"><b>${T('חסרה יתרת עו"ש')}</b> <span class="small">${T('בלי יתרה נראה רק את החיובים, בלי היתרה הצפויה בכל יום.')}</span></div><button class="sm" data-go="accounts">${T('חשבונות')}</button></div>`);
+  else if (c.firstNeg) al.push(`<div class="alert"><span class="dot" style="background:var(--bad)"></span><div class="body"><b>${T('היתרה צפויה לרדת מתחת לאפס ב-{d}', { d: dHe(c.firstNeg.date) })}</b> <span class="small">${T('צפוי {a} באותו יום. כדאי להעביר כסף לעו"ש לפני כן או לדחות הוצאה.', { a: f0(c.firstNeg.bal) })}</span></div></div>`);
+  else if (c.firstLow) al.push(`<div class="alert"><span class="dot" style="background:var(--warn)"></span><div class="body"><b>${T('היתרה תרד מתחת לכרית הביטחון ב-{d}', { d: dHe(c.firstLow.date) })}</b> <span class="small">${T('צפוי {a}, והכרית שהגדרתם היא {b}.', { a: f0(c.firstLow.bal), b: f0(c.buffer) })}</span></div></div>`);
+  else al.push(`<div class="alert"><span class="dot" style="background:var(--good)"></span><div class="body"><b>${T('החודש הקרוב נראה בסדר')}</b> <span class="small">${T('היתרה לא צפויה לרדת מתחת ל-{a} ב-30 הימים הקרובים.', { a: f0(c.min) })}</span></div></div>`);
+  const kpis = `<div class="kpis">
+    <div class="kpi"><div class="lbl">${T('צפוי לצאת ב-30 יום')}</div><b class="v neg">${f0(c.totalOut)}</b><span class="sub">${T('חיובים ידועים וחוזרים, בלי הוצאות שוטפות')}</span></div>
+    <div class="kpi"><div class="lbl">${T('צפוי להיכנס')}</div><b class="v pos">${f0(c.totalIn)}</b><span class="sub">${T('משכורות והכנסות חוזרות')}</span></div>
+    <div class="kpi${c.hasBalance ? '' : ' na'}"><div class="lbl">${T('היתרה הנמוכה')}</div><b class="v ${c.min < 0 ? 'neg' : ''}">${c.hasBalance ? f0(c.min) : '—'}</b><span class="sub">${c.hasBalance ? T('ב-{d}', { d: dHe(c.minDate) }) : T('צריך יתרת עו"ש')}</span></div></div>`;
+  /* weeks start on Sunday; blank cells before the first day */
+  const first = c.cells[0].date, lead = new Date(first + 'T12:00:00').getDay();
+  const wd = [...Array(7)].map((_, i) => new Date(2026, 10, 1 + i).toLocaleDateString(LOC, { weekday: 'short' }));
+  const cell = x => {
+    const cls = ['cal-d', x.out ? 'has' : '', c.hasBalance && x.bal < 0 ? 'neg' : c.hasBalance && c.buffer && x.bal < c.buffer ? 'low' : '', x.date === sel ? 'sel' : '', x.date.slice(8) === '01' ? 'm1' : ''].join(' ');
+    const lab = `${dHe(x.date)}${x.out ? ', ' + T('יוצא {a}', { a: f0(x.out) }) : ''}${x.in ? ', ' + T('נכנס {a}', { a: f0(x.in) }) : ''}${c.hasBalance ? ', ' + T('יתרה {a}', { a: f0(x.bal) }) : ''}`;
+    return `<button class="${cls}" data-act="calday" data-n="${x.date}" aria-label="${esc(lab)}" aria-pressed="${x.date === sel}"><span class="cal-n">${x.date.slice(8) === '01' || x === c.cells[0] ? dSh(x.date) : +x.date.slice(8)}</span>${x.out ? `<span class="cal-o num">−${nk.format(x.out)}</span>` : ''}${x.in ? `<span class="cal-i num">+${nk.format(x.in)}</span>` : ''}${c.hasBalance ? `<span class="cal-b num">${nk.format(x.bal)}</span>` : ''}</button>`;
+  };
+  const grid = `<div class="cal" role="group" aria-label="${T('לוח חיובים')}">${wd.map(w => `<span class="cal-w">${esc(w)}</span>`).join('')}${'<span></span>'.repeat(lead)}${c.cells.map(cell).join('')}</div>
+    <p class="small cal-key"><span class="ck o"></span>${T('יוצא')} <span class="ck i"></span>${T('נכנס')}${c.hasBalance ? ` <span class="ck b"></span>${T('יתרה צפויה בסוף היום')}` : ''}</p>`;
+  const days = (sel ? c.cells.filter(x => x.date === sel) : c.cells.filter(x => x.events.length));
+  const lst = days.length ? days.map(x => `<div class="cal-day"><div class="cal-dh"><b>${new Date(x.date + 'T12:00:00').toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' })}</b>${c.hasBalance ? `<span class="small num">${T('יתרה {a}', { a: f0(x.bal) })}</span>` : ''}</div>${x.events.length ? `<ul class="cal-ev">${x.events.map(e => `<li><span>${esc(e.label)} <span class="f gray">${T(EVT[e.type] || '')}</span></span><b class="num ${e.amount < 0 ? 'neg' : 'pos'}">${sgn(e.amount)}</b></li>`).join('')}</ul>` : `<p class="small">${T('אין חיובים ידועים ביום הזה.')}</p>`}</div>`).join('')
+    : `<p class="small">${T('אין עדיין חיובים או הכנסות צפויים. ייבאו כמה חודשים של תנועות.')}</p>`;
+  const side = sel ? `<button class="sm" data-act="calday" data-n="">${T('הצג את כל החודש')}</button>` : '';
+  const how = `<details class="how"><summary>${T('איך זה חושב?')}</summary><p class="small" style="margin-top:6px">${T('החיובים בלוח: עסקאות אשראי שכבר נקלטו לפי תאריך החיוב, תשלומים שנותרו, והוראות קבע וחיובים חוזרים לפי היום בחודש שבו ירדו בפעם האחרונה. היתרה בכל יום כוללת גם הוצאות שוטפות משוערות של כ-{a} ליום.', { a: f0(c.variable ? c.variable.avg / 30.44 : 0) })}</p></details>`;
+  return `<div class="stack16"><div class="alerts">${al.join('')}</div>${kpis}
+    ${win(T('30 הימים הקרובים'), grid + how, `${dSh(c.cells[0].date)} – ${dSh(c.end)}`)}
+    ${win(sel ? T('מה יורד ביום הזה') : T('כל החיובים וההכנסות לפי יום'), lst, side)}</div>`;
+}
+
+/* ---------- v2.14: monthly summary (printable) ---------- */
+function vSum() {
+  if (!st.accounts.length) return vLanding();
+  const ym = ui.sumYm || MP.addM(TODAY.slice(0, 7), -1), m = MP.monthSummary(st, ym), cur = ym === TODAY.slice(0, 7);
+  const nav = `<div class="mnav"><button data-act="s-1" aria-label="${T('חודש קודם')}">${MP.lang === 'en' ? '‹' : '›'}</button><b>${mName(ym)}</b><button data-act="s+1" aria-label="${T('חודש הבא')}"${cur ? ' disabled' : ''}>${MP.lang === 'en' ? '›' : '‹'}</button></div>`;
+  const head = `<div class="row sum-top" style="justify-content:space-between">${nav}<button class="sm" data-act="print"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><path d="M7 14h10v7H7z"/></svg>${T('הדפסה או שמירה כ-PDF')}</button></div>`;
+  if (!m.has) return `<div class="stack16">${head}${win(T('סיכום {m}', { m: mName(ym) }), `<p class="small">${T('אין תנועות בחודש הזה. ייבאו את הקבצים של החודש מהבנק ומכרטיס האשראי.')}</p>`)}</div>`;
+  const vs = (a, b, better) => { if (!m.prev.has) return ''; const d = a - b; if (Math.abs(d) < 1) return T('כמו בחודש הקודם'); const good = better === 'up' ? d > 0 : d < 0; return `<span class="${good ? 'pos' : 'neg'}">${d > 0 ? '▲' : '▼'} ${f0(Math.abs(d))}</span> ${T('לעומת {m}', { m: mName(m.prev.ym) })}`; };
+  const kpis = `<div class="kpis">
+    <div class="kpi"><div class="lbl">${T('נכנס')}</div><b class="v pos">${f0(m.inc)}</b><span class="sub">${vs(m.inc, m.prev.inc, 'up')}</span></div>
+    <div class="kpi"><div class="lbl">${T('יצא')}</div><b class="v neg">${f0(m.exp)}</b><span class="sub">${vs(m.exp, m.prev.exp, 'down')}</span></div>
+    <div class="kpi"><div class="lbl">${T('נשאר')}</div><b class="v ${m.net < 0 ? 'neg' : ''}">${sgn0(m.net)}</b><span class="sub">${m.rate !== null ? T('{p}% מההכנסה', { p: m.rate }) : ''}</span></div>
+    ${m.saved ? `<div class="kpi"><div class="lbl">${T('הועבר לחיסכון')}</div><b class="v">${f0(m.saved)}</b><span class="sub">${T('פיקדונות, קופות גמל וחיסכון')}</span></div>` : ''}</div>`;
+  /* the one-line verdict at the top */
+  const verdict = m.net < 0 ? T('החודש יצא יותר ממה שנכנס, ב-{a}.', { a: f0(-m.net) })
+    : m.rate >= 20 ? T('חודש טוב: נשארו {p}% מההכנסה.', { p: m.rate }) : T('נשארו {a}, {p}% מההכנסה. היעד המומלץ הוא 20%.', { a: f0(m.net), p: m.rate ?? 0 });
+  const top = `<ul class="sum-bars">${m.top.map(x => `<li><span class="txd">${cic(x.cat)}${esc(L(x.cat))}</span><span class="num">${f0(x.amount)}</span><span class="sb"><i style="width:${Math.round(x.share * 100)}%;background:${colOf(x.cat)}"></i></span><span class="small num">${Math.round(x.share * 100)}%</span></li>`).join('')}</ul>`;
+  const chg = (l, cls) => l.map(x => `<li><span class="txd">${cic(x.cat)}${esc(L(x.cat))}</span><b class="num ${cls}">${x.diff > 0 ? '+' : '−'}${f0(Math.abs(x.diff))}</b><span class="small">${T('היה {a}', { a: f0(x.prev) })}</span></li>`).join('');
+  const changes = m.prev.has ? (m.ups.length || m.downs.length ? `${m.ups.length ? `<h3 class="sum-h">${T('עלה')}</h3><ul class="sum-ch">${chg(m.ups, 'neg')}</ul>` : ''}${m.downs.length ? `<h3 class="sum-h">${T('ירד')}</h3><ul class="sum-ch">${chg(m.downs, 'pos')}</ul>` : ''}` : `<p class="small">${T('אין שינויים גדולים מהחודש הקודם.')}</p>`) : `<p class="small">${T('אין נתונים לחודש הקודם להשוואה.')}</p>`;
+  const big = `<ul class="sum-ch">${m.biggest.map(x => `<li><span class="txd">${cic(x.cat)}<span>${esc(x.desc)}<span class="small"> · ${dSh(x.date)}</span></span></span><b class="num">${f0(x.amount)}</b><span></span></li>`).join('')}</ul>`;
+  const bud = m.budgets ? (m.over.length ? `<ul class="sum-ch">${m.over.map(x => `<li><span class="txd">${cic(x.cat)}${esc(L(x.cat))}</span><b class="num neg">+${f0(x.over)}</b><span class="small num">${T('{a} מתוך {b}', { a: f0(x.spent), b: f0(x.budget) })}</span></li>`).join('')}</ul>${m.within ? `<p class="small">${T('ועוד {n} קטגוריות בתוך התקציב.', { n: m.within })}</p>` : ''}` : `<p class="small pos">${T('כל {n} הקטגוריות עם תקציב נשארו בתוכו. כל הכבוד!', { n: m.budgets })}</p>`) : `<p class="small">${T('לא הוגדר תקציב. אפשר להגדיר במסך התקציב.')}</p><button class="sm" data-go="budget">${T('לתקציב')}</button>`;
+  return `<div class="stack16 sum">${head}
+    <div class="print-only sum-ph"><b>Money Plan</b> · ${T('סיכום {m}', { m: mName(ym) })}</div>
+    <div class="alert sum-v"><span class="dot" style="background:${m.net < 0 ? 'var(--bad)' : m.rate >= 20 ? 'var(--good)' : 'var(--warn)'}"></span><div class="body"><b>${verdict}</b>${cur ? ` <span class="small">${T('החודש עוד לא נגמר, אז הסיכום חלקי.')}</span>` : ''}</div></div>
+    ${kpis}
+    <div class="grid2">${win(T('לאן הלך הכסף'), top)}${win(T('מה השתנה מהחודש הקודם'), changes)}</div>
+    <div class="grid2">${win(T('ההוצאות הגדולות'), big)}${win(T('תקציב'), bud)}</div>
+    <p class="small print-only">${T('הופק ב-{d} · {n} תנועות', { d: dHe(TODAY), n: m.count })}</p></div>`;
 }
 function goalModal(id) {
   const g = (st.goals || []).find(x => x.id === id); if (!g) return;
@@ -1076,6 +1169,12 @@ document.addEventListener('click', e => {
     if (gone) toast(T('נמחק: {d}', { d: gone.desc }), T('ביטול'), () => { if (gone.fp) { st.deletedFps = st.deletedFps.filter(f => f !== gone.fp); st.txns.push(gone); } else st.plans.push(gone); MP.reconcile(st); save(); render(); });
     return;
   }
+  if (d.sub !== undefined) {
+    const i = d.sub.lastIndexOf('|'), key = d.sub.slice(0, i), mark = d.sub.slice(i + 1) || null, it = MP.subscriptions(st, TODAY).items.find(x => x.key === key), before = (st.settings.subs || {})[key] || null;
+    MP.markSub(st, key, mark); save(); render();
+    if (mark === 'cancel' && it) toast(T('סומן לביטול. זה יחסוך {a} בשנה.', { a: f0(it.yearly) }), T('ביטול'), () => { MP.markSub(st, key, before); save(); render(); });
+    return;
+  }
   if (d.ins) { MP.dismissInsight(st, d.ins, TODAY); save(); render(); return; }
   if (d.qok) { MP.confirmTxn(st, d.qok); save(); render(); return; }
   if (d.qskip) { (ui.qskip = ui.qskip || []).push(d.qskip); render(); return; }
@@ -1131,6 +1230,12 @@ document.addEventListener('click', e => {
     case 'demo': loadDemo(); toast(T('נטען משק בית לדוגמה.')); break;
     case 'clear-demo': wipeAll(); ui.view = 'home'; render(); if (gs.on) { gs.base = null; gs.dirty = false; gsKeep(); gsSync(); } break;
     case 'm-1': ui.ym = MP.addM(ui.ym, -1); render(); break;
+    case 's-1': ui.sumYm = MP.addM(ui.sumYm || MP.addM(TODAY.slice(0, 7), -1), -1); render(); break;
+    case 's+1': { const n = MP.addM(ui.sumYm || MP.addM(TODAY.slice(0, 7), -1), 1); if (n <= TODAY.slice(0, 7)) { ui.sumYm = n; render(); } break; }
+    case 'print': window.print(); break;
+    case 'sum-prev': ui.sumYm = MP.addM(TODAY.slice(0, 7), -1); go('sum'); break;
+    case 'subf': ui.subF = d.n; render(); break;
+    case 'calday': ui.calDay = d.n && d.n !== ui.calDay ? d.n : null; render(); break;
     case 'm+1': ui.ym = MP.addM(ui.ym, 1); render(); break;
     case 'do-import': doImport(); break;
     case 'cancel-import': ui.imp = ui.bud = ui.src = null; nextFile(); break;

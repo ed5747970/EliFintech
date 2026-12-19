@@ -356,6 +356,36 @@ body.dragging::after{content:"";position:fixed;inset:10px;border:2px dashed var(
 @media(min-width:901px){.as-pan.big{width:min(760px,calc(100vw - 40px));height:calc(100vh - 40px)}.as-pan.big .as-m{max-width:78%}}
 @media(max-width:900px){.as-head .as-big{display:none}}
 @media print{.as-fab,.as-pan{display:none!important}}
+/* v2.14: subscriptions, charges calendar, monthly summary */
+.sub-l,.cal-ev,.sum-bars,.sum-ch{list-style:none;margin:0;padding:0}
+.sub-r{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.sub-r:last-child{border-bottom:0}
+.sub-r.cx b:first-child{text-decoration:line-through;text-decoration-color:var(--bad)}
+.sub-v{display:flex;flex-direction:column;align-items:flex-end;text-align:end}.sub-a{display:flex;gap:6px}
+button.ghost{background:none;border-color:transparent;color:var(--quiet)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal-w{font-size:12px;color:var(--quiet);text-align:center;padding-bottom:2px}
+.cal-d{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:1px;min-height:78px;padding:6px 7px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:400;text-align:start;min-width:0}
+.cal-d:hover{border-color:var(--accent)}.cal-d.sel{outline:2px solid var(--accent);outline-offset:1px}
+.cal-d.has{background:var(--win)}.cal-d.low{background:var(--warn-soft)}.cal-d.neg{background:var(--bad-soft)}
+.cal-n{font-size:12.5px;font-weight:600;color:var(--ink)}.cal-d.m1 .cal-n{color:var(--accent-ink)}
+.cal-o,.cal-i,.cal-b{font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-o{color:var(--bad);font-weight:600}.cal-i{color:var(--good);font-weight:600}.cal-b{color:var(--quiet);margin-top:auto}
+.cal-key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:10px}.ck{display:inline-block;width:10px;height:10px;border-radius:3px}.ck.o{background:var(--bad)}.ck.i{background:var(--good)}.ck.b{background:var(--quiet)}
+.cal-day{padding:10px 0;border-bottom:1px solid var(--line)}.cal-day:last-child{border-bottom:0}
+.cal-dh{display:flex;justify-content:space-between;gap:10px;margin-bottom:4px}
+.cal-ev li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-size:14px}
+.sum-bars li{display:grid;grid-template-columns:minmax(0,10em) auto minmax(0,1fr) 3em;gap:10px;align-items:center;padding:6px 0}
+.sb{height:8px;border-radius:99px;background:var(--line);overflow:hidden}.sb i{display:block;height:100%;border-radius:99px}
+.sum-ch li{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(6em,auto);gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.sum-ch li:last-child{border-bottom:0}
+.sum-h{font-size:13px;color:var(--quiet);font-weight:600;margin:8px 0 2px}
+.print-only{display:none}
+@media(max-width:640px){.sub-r{grid-template-columns:minmax(0,1fr) auto}.sub-a{grid-column:1/-1}.cal{gap:3px}.cal-d{min-height:62px;padding:4px}.cal-n{font-size:11.5px}.cal-o,.cal-i,.cal-b{font-size:10.5px}.cal-b{display:none}.sum-bars li{grid-template-columns:minmax(0,1fr) auto;}.sum-bars .sb{grid-column:1/-1;order:3}.sum-bars li>.small{display:none}}
+@media print{
+  body{background:#fff!important}.side,.sbar,#demo,.pagehead,footer,#toast,.sum-top,.how,button{display:none!important}
+  .app{display:block}main{padding:0;max-width:none}.print-only{display:block}.sum-ph{font-size:18px;margin-bottom:6px}
+  .win,.panel,.kpis,.alert{border:1px solid #ddd;break-inside:avoid}.grid2{grid-template-columns:1fr 1fr}
+}
+
 </style>
 </head>
 <body>
@@ -370,6 +400,9 @@ body.dragging::after{content:"";position:fixed;inset:10px;border:2px dashed var(
     <button data-go="ops"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M17 7.5C17 5.6 14.8 4.5 12 4.5S7 5.6 7 7.7c0 4.8 10 2.4 10 7.4 0 2.1-2.2 3.4-5 3.4s-5-1.2-5-3.1"/></svg><span data-t="הזדמנויות לחיסכון">הזדמנויות לחיסכון</span></button>
     <button data-go="goals"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg><span data-t="יעדים">יעדים</span></button>
     <button data-go="budget"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg><span data-t="תקציב">תקציב</span></button>
+    <button data-go="subs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h9"/><path d="M17 15l2 2 3-3"/></svg><span data-t="מנויים וקבועים">מנויים וקבועים</span></button>
+    <button data-go="cal"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg><span data-t="לוח חיובים">לוח חיובים</span></button>
+    <button data-go="sum"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M10 12h6M10 16h6M10 8h2"/></svg><span data-t="סיכום חודשי">סיכום חודשי</span></button>
     <button data-go="accounts"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span data-t="חשבונות">חשבונות</span></button>
     <button data-go="planning"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M7 15l4-4 3 3 5-6"/></svg><span data-t="תכנון פיננסי">תכנון פיננסי</span></button>
     <button data-act="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span data-t="הגדרות">הגדרות</span></button>
@@ -382,7 +415,7 @@ body.dragging::after{content:"";position:fixed;inset:10px;border:2px dashed var(
 <header class="pagehead"><h1 id="ptitle"></h1><p class="small" id="stat"></p></header>
 <div class="sbar" id="demo" hidden><span data-t="אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.">אלה נתונים של משק בית פיקטיבי, כדי לראות איך זה עובד.</span><button class="link" data-act="clear-demo" data-t="יציאה מהדוגמה">יציאה מהדוגמה</button></div>
 <main id="view"></main>
-<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.14.0</p></footer>
+<footer><p class="small" id="foot"></p><p class="small" id="ver">Money Plan 2.15.0</p></footer>
 </div>
 </div>
 <div class="ov" id="ov" hidden><div class="md" role="dialog" aria-modal="true" id="md"></div></div>
