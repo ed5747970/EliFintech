@@ -151,7 +151,7 @@ function render() {
   if (ui.view === 'home' && ui.animated !== 'home') countUp(); ui.animated = ui.view;
   if (ui.view === 'planning') window.MPPlanningUI.mount({ st, today: TODAY, save, toast });
   if (ui.focus) { const el = document.getElementById(ui.focus); if (el) { el.focus(); if (el.setSelectionRange && el.type === 'search') el.setSelectionRange(el.value.length, el.value.length); } ui.focus = null; }
-  if (window.MPAssistantUI) window.MPAssistantUI.mount({ st: () => st, today: () => TODAY, save, render });
+  if (window.MPAssistantUI) window.MPAssistantUI.mount({ st: () => st, today: () => TODAY, save, render, view: () => ui.view });
 }
 const go = v => { ui.view = v; render(); window.scrollTo(0, 0); };
 let WI = 0; const WC = ['--c1', '--c2', '--c3', '--c5', '--c4'];
