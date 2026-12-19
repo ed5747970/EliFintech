@@ -145,7 +145,7 @@ MP.ACC_TYPES = { bank: 'חשבון עו"ש', card: 'כרטיס אשראי', cash
 const LIQUID = ['bank', 'cash'];
 const ASSET = ['bank', 'cash', 'savings', 'invest', 'property'];
 const DEBT = ['loan', 'mortgage'];
-MP.newState = () => ({ v: 2, settings: { cur: 'ILS', fx: { USD: 0, EUR: 0 }, buffer: 0, goal: 0, planInc: 0, budgets: {} }, accounts: [], txns: [], imports: [], plans: [], rules: {}, actions: {}, deletedFps: [], conns: [], goals: [], scenarios: [] });
+MP.newState = () => ({ v: 2, settings: { cur: 'ILS', fx: { USD: 0, EUR: 0 }, buffer: 0, goal: 0, planInc: 0, budgets: {}, subs: {} }, accounts: [], txns: [], imports: [], plans: [], rules: {}, actions: {}, deletedFps: [], conns: [], goals: [], scenarios: [] });
 MP.addAccount = function (st, a) {
   const acc = { id: a.id || 'a' + newId(), name: a.name || 'חשבון', type: a.type || 'bank', cur: a.cur || 'ILS', balance: a.balance ?? null, balAsOf: a.balAsOf || null, balSrc: a.balSrc || null, billingDay: a.billingDay || null, payFrom: a.payFrom || null, last4: a.last4 || '' };
   st.accounts.push(acc); return acc;
@@ -752,6 +752,87 @@ MP.netWorth = function (st, today) {
   return { total: round2(total), items, reasons, status: !has ? 'na' : reasons.length ? 'partial' : 'full' };
 };
 
+/* ---------- v2.14: subscriptions and fixed charges, 30-day charges calendar, monthly summary ---------- */
+/* every money-out series (standing orders, subscriptions, insurance...) in one list.
+   active = seen in the last 62 days; rise = the last charge is higher than the usual one. */
+const VAR_CATS = ['מזון וסופר', 'אוכל בחוץ', 'קניות', 'תחבורה ורכב', 'פנאי ונופש'];
+MP.subscriptions = function (st, today) {
+  const A = Object.fromEntries(st.accounts.map(a => [a.id, a])), byId = Object.fromEntries(st.txns.map(t => [t.id, t])), marks = st.settings.subs || {};
+  const items = [];
+  for (const s of st._series || []) {
+    const a = A[s.acc]; if (!a || s.sign > 0) continue;
+    const tx = s.ids.map(id => byId[id]).filter(Boolean);
+    if (!tx.length || tx.some(t => t.kind === 'card_nodetail') || RE.cardPay.test(s.desc) || /משיכת מזומן|כספומט|\batm\b|cash withdrawal/i.test(s.desc)) continue;
+    const sub = s.cat === 'מנויים' || RE.sub.test(s.desc) || /amazon/i.test(s.desc);
+    const amts = tx.map(t => Math.abs(t.amount)), med = median(amts), stable = amts.every(x => x >= med * 0.9 && x <= med * 1.1) && tx.length <= s.months * 1.2;
+    if (!(s.standing || sub || (stable && !VAR_CATS.includes(s.cat)))) continue;
+    const monthly = round2(toMain(st, s.last.amount, s.last.cur));
+    const usual = s.prev.length ? median(s.prev) : null;
+    const rise = usual && s.last.amount >= usual * 1.03 && s.last.amount - usual >= 1
+      ? { from: round2(toMain(st, usual, s.last.cur)), to: monthly, pct: Math.round((s.last.amount / usual - 1) * 100) } : null;
+    const age = diffDays(s.last.date, today), active = age <= 62;
+    let next = null;
+    if (active) {
+      const dom = +s.last.date.slice(8), bd = a.type === 'card' ? billingDayOf(st, a) : 0;
+      for (let i = 1; i < 4 && !next; i++) { const p = addMonths(s.last.date, i, dom), d = a.type === 'card' ? chargeFor(p, bd) : p; if (d > today) next = d; }
+    }
+    items.push({ key: s.key, desc: s.desc, cat: s.cat, acc: a.id, accName: a.name, monthly, yearly: round2(monthly * 12), last: s.last.date, months: s.months, next, active, rise, sub, mark: marks[s.key] || null, ids: s.ids });
+  }
+  items.sort((x, y) => (y.active - x.active) || y.monthly - x.monthly || x.desc.localeCompare(y.desc));
+  const act = items.filter(i => i.active);
+  const toCancel = act.filter(i => i.mark === 'cancel');
+  return {
+    items, active: act, stopped: items.filter(i => !i.active && diffDays(i.last, today) <= 180),
+    monthly: round2(sum(act, i => i.monthly)), yearly: round2(sum(act, i => i.yearly)),
+    subsMonthly: round2(sum(act.filter(i => i.sub), i => i.monthly)),
+    cancelMonthly: round2(sum(toCancel, i => i.monthly)), cancelYearly: round2(sum(toCancel, i => i.yearly)),
+    rises: act.filter(i => i.rise && i.mark !== 'keep')
+  };
+};
+MP.markSub = function (st, key, mark) {
+  st.settings.subs = st.settings.subs || {};
+  if (mark) st.settings.subs[key] = mark; else delete st.settings.subs[key];
+};
+
+/* the next days as a calendar: what goes out and comes in each day, and the expected balance */
+MP.calendar = function (st, today, days = 30) {
+  const f = MP.forecast(st, today, days), buffer = +st.settings.buffer || 0, byDate = {};
+  for (const e of f.events) (byDate[e.date] = byDate[e.date] || []).push(e);
+  const cells = f.curve.map(([date, bal]) => {
+    const ev = byDate[date] || [];
+    return { date, bal, events: ev, out: round2(-sum(ev.filter(e => e.amount < 0), e => e.amount)), in: round2(sum(ev.filter(e => e.amount > 0), e => e.amount)) };
+  });
+  const neg = f.hasBalance ? cells.find(c => c.bal < 0) : null;
+  const low = f.hasBalance && buffer > 0 ? cells.find(c => c.bal < buffer) : null;
+  const busiest = cells.reduce((m, c) => c.out > (m ? m.out : 0) ? c : m, null);
+  return { ...f, cells, buffer, firstNeg: neg ? { date: neg.date, bal: neg.bal } : null, firstLow: low ? { date: low.date, bal: low.bal } : null, busiest,
+    totalOut: round2(sum(cells, c => c.out)), totalIn: round2(sum(cells, c => c.in)) };
+};
+
+/* one month at a glance, compared with the month before */
+MP.monthSummary = function (st, ym) {
+  const v = MP.budgetView(st, ym), p = MP.budgetView(st, addM(ym, -1));
+  const cats = [...new Set([...Object.keys(v.byCat), ...Object.keys(p.byCat)])];
+  const ch = cats.map(c => ({ cat: c, now: v.byCat[c] || 0, prev: p.byCat[c] || 0 })).map(x => ({ ...x, diff: round2(x.now - x.prev) }))
+    .filter(x => Math.abs(x.diff) >= 50 && p.lines.length);
+  const top = Object.entries(v.byCat).filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([cat, a]) => ({ cat, amount: a, share: v.exp > 0 ? a / v.exp : 0 }));
+  /* the biggest one-off spends: fixed monthly charges (mortgage, rent...) are the same every month, so they come last */
+  const biggest = v.lines.filter(l => !l.excluded && l.main < 0 && ['normal', 'card_nodetail', 'plan'].includes(l.kind)).sort((a, b) => !!(a.t && a.t.series) - !!(b.t && b.t.series) || a.main - b.main || a.id.localeCompare(b.id)).slice(0, 3)
+    .map(l => ({ id: l.id, date: l.date, desc: l.desc, cat: l.cat, amount: round2(-l.main), fixed: !!(l.t && l.t.series) }));
+  const budgets = st.settings.budgets || {};
+  const over = Object.entries(budgets).map(([cat, b]) => ({ cat, budget: b, spent: v.byCat[cat] || 0 })).filter(x => x.spent > x.budget).map(x => ({ ...x, over: round2(x.spent - x.budget) })).sort((a, b) => b.over - a.over);
+  const within = Object.keys(budgets).length - over.length;
+  return {
+    ym, has: v.lines.some(l => !l.excluded), inc: v.inc, exp: v.exp, net: v.net, saved: v.saved,
+    rate: v.inc > 0 ? Math.round(v.net / v.inc * 100) : null,
+    prev: { ym: p.ym, has: p.lines.some(l => !l.excluded), inc: p.inc, exp: p.exp, net: p.net },
+    ups: ch.filter(x => x.diff > 0).sort((a, b) => b.diff - a.diff).slice(0, 3),
+    downs: ch.filter(x => x.diff < 0).sort((a, b) => a.diff - b.diff).slice(0, 3),
+    top, biggest, over, within, budgets: Object.keys(budgets).length,
+    count: v.lines.filter(l => !l.excluded).length
+  };
+};
+
 MP.home = function (st, today) {
   const ym = ymOf(today), A = Object.fromEntries(st.accounts.map(a => [a.id, a]));
   const f30 = MP.forecast(st, today, 30), f90 = MP.forecast(st, today, 90);
@@ -1147,6 +1228,7 @@ MP.sanitize = function (raw) {
   st.settings.goal = Math.max(0, NUM(s.goal) || 0);
   st.settings.planInc = Math.max(0, NUM(s.planInc) || 0);
   if (isObj(s.budgets)) for (const [c, b] of Object.entries(s.budgets)) if (KEY(c) && NUM(b) > 0) st.settings.budgets[c] = NUM(b);
+  if (isObj(s.subs)) for (const [k, v] of Object.entries(s.subs)) if (KEY(k) && ['cancel', 'keep', 'cancelled'].includes(v)) st.settings.subs[k] = v;
 
   for (const a of arr(raw.accounts)) {
     const id = ID(a.id); if (!id || st.accounts.some(x => x.id === id)) continue;
