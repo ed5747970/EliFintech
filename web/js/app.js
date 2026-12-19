@@ -9,7 +9,7 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const LK = 'moneyplan:';
+const LK = 'moneyplan:', GK = LK + 'gsync';
 let TODAY = localToday();
 let st;
 const ui = { range: 30, view: 'home', ym: TODAY.slice(0, 7), txMode: 'budget', q: '', accF: '', imp: null, bud: null, src: null, rep: null };
@@ -45,17 +45,20 @@ function load() {
   st = MP.newState();
 }
 let saveT;
+function writeNow() {
+  clearTimeout(saveT); saveT = null;
+  try { localStorage.setItem(LK + 'v2', JSON.stringify(st, (k, v) => k.startsWith('_') ? undefined : v)); }
+  catch (e) { toast(T('השמירה נכשלה: אין מספיק מקום. שמור גיבוי ומחק ייבואים ישנים.')); }
+}
 function save() {
   clearTimeout(saveT);
-  saveT = setTimeout(() => {
-    try { localStorage.setItem(LK + 'v2', JSON.stringify(st, (k, v) => k.startsWith('_') ? undefined : v)); }
-    catch (e) { toast(T('השמירה נכשלה: אין מספיק מקום. שמור גיבוי ומחק ייבואים ישנים.')); }
-  }, 150);
+  saveT = setTimeout(writeNow, 150);
+  gsChanged();
 }
 const saveRaw = (id, raw) => { try { localStorage.setItem(LK + 'raw:' + id, JSON.stringify(raw)); } catch (e) { /* the original rows are optional; transactions keep their file line numbers */ } };
 const dropRaw = id => { try { localStorage.removeItem(LK + 'raw:' + id); } catch (e) { } };
 function wipeAll() {
-  for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith(LK) && k !== LK + 'lang') localStorage.removeItem(k); }
+  for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith(LK) && k !== LK + 'lang' && k !== GK) localStorage.removeItem(k); }
   st = MP.newState(); save(); refreshBank();
 }
 
@@ -142,8 +145,8 @@ function render() {
   const rv0 = MP.reviews(st).length, rv = rv0 + MP.quickList(st, TODAY).length; $('#rvc').hidden = !rv; $('#rvc').textContent = rv > 99 ? '99+' : rv; $('#rvc').classList.toggle('q', !rv0);
   $('#demo').hidden = !st.demo;
   $('#stat').textContent = T('סכומים ב{cur} · היום {d}', { cur: T(CURS[st.settings.cur] || st.settings.cur), d: dHe(TODAY) });
-  $('#foot').textContent = window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
-  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.14.0' });
+  $('#foot').textContent = gs.on ? T('הנתונים שמורים בדפדפן הזה וב-Google Drive שלכם.') : window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הנתונים שמורים בדפדפן הזה, במכשיר הזה בלבד. שמור גיבוי בהגדרות כדי להעביר אותם או לשמור עותק.');
+  $('#ver').textContent = T('Money Plan גרסה {v}', { v: '2.15.0' });
   const cur = $(`#tabs [data-go="${ui.view}"] [data-t]`); $('#ptitle').textContent = !st.accounts.length && ui.view === 'home' ? T('ברוכים הבאים') : cur ? cur.textContent : '';
   $('#foot').hidden = !st.accounts.length && ui.view === 'home'; document.body.classList.toggle('empty', !st.accounts.length);
   const V = { home: vHome, tx: vTx, add: vAdd, review: vReview, ops: vOps, goals: vGoals, budget: vBudget, subs: vSubs, cal: vCal, sum: vSum, accounts: vAccounts, planning: () => '' }[ui.view] || vHome;
@@ -199,7 +202,8 @@ function vLanding() {
       <p class="land-p">${T('ייבאו קובץ תנועות מהבנק או מחברת האשראי, ותראו תזרים, תחזית ל-30 ול-90 יום, שווי נקי ופעולות שחוסכות כסף.')}</p>
       <div class="land-cta"><button class="pri lg" data-go="add">${T('ייבוא קובץ ראשון')}</button><button data-go="accounts">${T('הוספת חשבון')}</button></div>
       <button class="link land-demo" data-act="demo">${T('התנסות עם משק בית לדוגמה')}</button>
-      <p class="land-note">${window.moneyplanDesktop ? T('הנתונים שמורים במחשב הזה בלבד.') : T('הכול נשמר רק במכשיר שלכם. שום נתון לא נשלח לשרת.')}</p>
+      ${gsOn() && !gs.on ? `<div class="land-g"><button class="gbtn" data-act="gs-in">${G_ICON}${T('התחברות עם Google')}</button><span class="small">${T('כדי שהנתונים יישמרו ב-Google Drive שלכם ויהיו זמינים בכל מכשיר')}</span></div>` : ''}
+      <p class="land-note">${gs.on ? T('הנתונים נשמרים במכשיר שלכם וב-Google Drive שלכם. אין לנו שרת.') : T('הכול נשמר רק במכשיר שלכם. שום נתון לא נשלח לשרת.')}</p>
     </section>
     <section class="land-b" aria-label="${T('תצוגה מקדימה עם נתונים פיקטיביים')}">
       <div class="pv">
@@ -949,15 +953,19 @@ function openSettings() {
     <label>${T('כרית ביטחון בעו"ש')}<input id="sBuf" type="number" min="0" step="any" value="${s.buffer || ''}" placeholder="0"></label></div>
     <p class="small" style="margin-top:6px">${T('שער ההמרה משמש רק לתנועות שנרשמו במטבע אחר.')} <a href="https://www.boi.org.il/roles/markets/exchangerates/" target="_blank" rel="noopener">${T('שערים יציגים של בנק ישראל')}</a>. ${fx.last ? `<button type="button" class="link" data-act="fx-fill">${T('מילוי לפי השערים העדכניים')}</button>. ` : ''}${T('כרית הביטחון היא הסכום שתמיד יישאר בעו"ש, והיא מורדת מהסכום הפנוי להקצאה.')}</p>
     <div class="row" style="margin-top:12px"><button class="pri" data-act="save-settings">${T('שמירה')}</button><button data-act="close">${T('סגירה')}</button></div>
-    <div class="sect"><b>${T('גיבוי והעברה')}</b><p class="small">${T('הנתונים נשמרים רק במכשיר הזה. קובץ גיבוי מאפשר להעביר אותם למחשב אחר, לטלפון או לדפדפן אחר.')}</p>
+    ${gsSection()}
+    <div class="sect"><b>${T('גיבוי והעברה')}</b><p class="small">${gs.on ? T('קובץ גיבוי הוא עותק נוסף של הנתונים, שנשמר אצלכם במחשב.') : T('הנתונים נשמרים רק במכשיר הזה. קובץ גיבוי מאפשר להעביר אותם למחשב אחר, לטלפון או לדפדפן אחר.')}</p>
       <div class="row" style="margin-top:8px"><button data-act="backup">${T('שמירת גיבוי')}</button><label class="btn" style="color:var(--ink)">${T('טעינת גיבוי')}<input id="bload" type="file" accept=".json,application/json" hidden></label></div></div>
     ${window.moneyplanDesktop ? '' : `<div class="sect"><b>${T('קיצור דרך לאתר')}</b><p class="small">${T('אפשר להוסיף את האתר למסך הבית או למחשב כמו אפליקציה, בלי להוריד שום תוכנה (בכרום או Edge: כפתור "התקנה" למעלה, או בתפריט › "התקנת אפליקציה"; באייפון: שיתוף › "הוספה למסך הבית").')}</p></div>`}
     <div class="sect"><b>${T('משק בית לדוגמה')}</b><p class="small">${T('טוען נתונים פיקטיביים: שני חשבונות, כרטיס אשראי, משכורות, שכירות, משכנתא, זיכוי וקנייה ב-12 תשלומים. הנתונים שלכם יימחקו.')}</p><div class="row" style="margin-top:8px"><button data-act="demo">${T('טעינת הדוגמה')}</button></div></div>
-    <div class="sect"><b>${T('מחיקת כל הנתונים')}</b><p class="small">${T('מוחק את כל החשבונות, התנועות וההגדרות במכשיר הזה. אי אפשר לבטל.')}</p><div class="row" style="margin-top:8px"><button data-act="wipe" id="wipe">${T('מחק הכול')}</button></div></div>`);
+    <div class="sect"><b>${T('מחיקת כל הנתונים')}</b><p class="small">${T('מוחק את כל החשבונות, התנועות וההגדרות במכשיר הזה. אי אפשר לבטל.')}${gs.on ? ' ' + T('המכשיר גם יתנתק מ-Google, והעותק ב-Google Drive יישאר.') : ''}</p><div class="row" style="margin-top:8px"><button data-act="wipe" id="wipe">${T('מחק הכול')}</button></div></div>`);
+}
+function backupObj() {
+  const raw = {}; for (const i of st.imports) { try { const r = localStorage.getItem(LK + 'raw:' + i.id); if (r) raw[i.id] = JSON.parse(r); } catch (e) { } }
+  return { app: 'moneyplan', v: 2, saved: new Date().toISOString(), state: JSON.parse(JSON.stringify(st, (k, v) => k.startsWith('_') ? undefined : v)), raw };
 }
 function backup() {
-  const raw = {}; for (const i of st.imports) { try { const r = localStorage.getItem(LK + 'raw:' + i.id); if (r) raw[i.id] = JSON.parse(r); } catch (e) { } }
-  const o = { app: 'moneyplan', v: 2, saved: new Date().toISOString(), state: JSON.parse(JSON.stringify(st, (k, v) => k.startsWith('_') ? undefined : v)), raw };
+  const o = backupObj();
   const b = new Blob([JSON.stringify(o)], { type: 'application/json' }), a = document.createElement('a');
   a.href = URL.createObjectURL(b); a.download = 'money-plan-backup-' + TODAY + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
@@ -965,15 +973,21 @@ async function restore(file) {
   if (file.size > 100e6) { toast(T('הקובץ גדול מדי. נסו לייצא תקופה קצרה יותר.')); return; }
   let o; try { o = JSON.parse(await file.text()); } catch (e) { o = null; }
   if (!o || o.app !== 'moneyplan') { toast(T('זה לא קובץ גיבוי של Money Plan.')); return; }
+  if (!applyBackup(o)) { toast(T('לא הצלחתי לקרוא את קובץ הגיבוי.')); return; }
+  closeModal(); render(); toast(T('הגיבוי נטען.'));
+}
+/* replaces everything on this device with a backup (a file, or the copy in Google Drive) */
+function applyBackup(o) {
   let next;
-  /* a backup file can come from anyone: MP.sanitize keeps only well-formed data */
+  /* a backup can come from anyone: MP.sanitize keeps only well-formed data */
+  if (!o || typeof o !== 'object' || o.app !== 'moneyplan') return false;
   if (o.v === 2 && o.state && typeof o.state === 'object') next = MP.sanitize(o.state);
   else if (o.data && o.data.settings) next = MP.sanitize(MP.migrateV1(o.data));
-  else { toast(T('לא הצלחתי לקרוא את קובץ הגיבוי.')); return; }
+  else return false;
   wipeAll(); st = next; MP.reconcile(st);
   const impIds = new Set(st.imports.map(i => i.id));
   for (const [id, r] of Object.entries(o.raw && typeof o.raw === 'object' ? o.raw : {})) { const c = MP.sanitizeRaw(r); if (impIds.has(id) && c) saveRaw(id, c); }
-  save(); closeModal(); render(); toast(T('הגיבוי נטען.'));
+  save(); return true;
 }
 function loadDemo() {
   wipeAll(); st = MP.newState();
@@ -986,6 +1000,158 @@ function loadDemo() {
   st.goals = []; MP.addGoal(st, { name: T('חופשה משפחתית'), target: 12000, saved: 3500, date: MP.addMonths(TODAY, 7) }); MP.addGoal(st, { name: T('קרן חירום'), target: 30000, saved: 9000 });
   st.demo = true; save(); closeModal(); ui.view = 'home'; ui.ym = TODAY.slice(0, 7); render();
 }
+
+/* ---------- sign in with Google: a copy in the person's own Google Drive ----------
+   Optional. Without it everything works as before (data only on this device). Signed in, every change is
+   uploaded to a hidden app folder in the person's Drive, and opening the site on another device loads it.
+   The token is short-lived; when it runs out the site quietly asks Google again (no password if still signed in). */
+const GS = window.MPSync;
+const gsOn = () => !!(GS && GS.CLIENT_ID) && /^https?:$/.test(location.protocol);
+let gs = {}; try { const o = JSON.parse(localStorage.getItem(GK)); if (o && typeof o === 'object') gs = o; } catch (e) { }
+const gx = { busy: false, again: false, status: '', rev: 0, timer: null, pending: null, note: '' };
+const gsKeep = () => { try { localStorage.setItem(GK, JSON.stringify(gs)); } catch (e) { } };
+const gsTok = () => gs.on && typeof gs.tok === 'string' && gs.exp > Date.now() ? gs.tok : null;
+const ssGet = k => { try { return sessionStorage.getItem(LK + k); } catch (e) { return null; } };
+const ssSet = (k, v) => { try { if (v == null) sessionStorage.removeItem(LK + k); else sessionStorage.setItem(LK + k, v); return true; } catch (e) { return false; } };
+/* called by save(): the copy in Drive is now behind */
+function gsChanged() {
+  if (!gs.on || (st && st.demo)) return;
+  gx.rev++; if (!gs.dirty) { gs.dirty = true; gsKeep(); }
+  clearTimeout(gx.timer); gx.timer = setTimeout(() => gsSync(), 2500);
+}
+/* Google sent the person back to the site with a token (or an error) after # */
+function gsReturn() {
+  if (!gsOn()) return;
+  const expect = ssGet('gstate'), r = GS.readReturn(location.hash, expect);
+  if (!r) return;
+  ssSet('gstate', null);
+  history.replaceState(null, '', location.pathname + location.search);
+  if (r.error) {
+    if (r.error === 'scope') gx.note = 'scope';
+    else if (gs.on) gx.status = 'reauth';
+    else if (r.error !== 'access_denied') gx.note = 'fail';
+    return;
+  }
+  if (!gs.on) gx.first = true;
+  gs.on = true; gs.tok = r.token; gs.exp = r.exp; gsKeep();
+}
+function gsSignIn(silent) {
+  if (!gsOn()) return;
+  writeNow();
+  const state = GS.newState();
+  if (!ssSet('gstate', state)) { toast(T('הדפדפן חוסם שמירה זמנית, ולכן אי אפשר להתחבר.')); return; }
+  if (silent) ssSet('gtry', '1');
+  location.assign(GS.authUrl({ clientId: GS.CLIENT_ID, redirect: GS.redirectUri(location), state, hint: gs.email, silent }));
+}
+function gsSignOut(msg) {
+  if (gs.tok) GS.revoke(gs.tok);
+  clearTimeout(gx.timer); gs = {}; gx.status = ''; gx.pending = null; gsKeep(); gsShow();
+  if (msg) toast(msg);
+}
+const strip = (k, v) => k.startsWith('_') ? undefined : v;
+const sameAs = o => { try { return !!o && o.v === 2 && JSON.stringify(MP.sanitize(o.state)) === JSON.stringify(MP.sanitize(JSON.parse(JSON.stringify(st, strip)))); } catch (e) { return false; } };
+async function gsPush(tok, id) {
+  const r0 = gx.rev, r = await GS.upload(tok, id, backupObj());
+  gs.fileId = r.id; gs.base = r.modifiedTime; if (gx.rev === r0) gs.dirty = false;
+}
+function gsPull(o, f) {
+  if (!applyBackup(o)) throw new Error('bad file');
+  writeNow(); gs.dirty = false; gs.base = f.modifiedTime; gs.fileId = f.id;
+  ui.view = ui.view === 'home' || !st.accounts.length ? 'home' : ui.view; render();
+}
+async function gsSync() {
+  if (!gs.on) return;
+  const tok = gsTok();
+  if (!tok) { gx.status = 'reauth'; gsShow(); return; }
+  if (gx.busy) { gx.again = true; return; }
+  if (st.demo) {
+    if (gs.base) { gx.status = 'demo'; gsShow(); return; }
+    wipeAll(); writeNow(); ui.view = 'home'; render();   /* first sign-in while looking at the sample: the person's own data wins */
+  }
+  gx.busy = true; gx.status = 'sync'; gsShow();
+  try {
+    if (!gs.email) { gs.email = (await GS.who(tok)).email; gsKeep(); }
+    const f = await GS.find(tok);
+    const o = f && f.modifiedTime !== gs.base ? await GS.download(tok, f.id) : null;
+    const what = GS.decide({ remote: f, base: gs.base, dirty: !!gs.dirty, localEmpty: GS.isEmpty(st), same: sameAs(o) });
+    if (what === 'push') await gsPush(tok, f && f.id);
+    else if (what === 'pull') { gsPull(o, f); toast(T('הנתונים מ-Google Drive נטענו.')); }
+    else if (what === 'same' || what === 'none') { if (f) { gs.base = f.modifiedTime; gs.fileId = f.id; } if (what === 'same') gs.dirty = false; }
+    else if (what === 'ask') { gx.pending = { o, f }; gsAsk(); }
+    gs.at = Date.now(); gx.status = what === 'ask' ? 'ask' : 'ok'; gsKeep();
+  } catch (e) {
+    if (e instanceof GS.AuthError) { gs.tok = null; gsKeep(); gx.status = 'reauth'; }
+    else { console.error(e); gx.status = 'err'; }
+  }
+  gx.busy = false; gsShow();
+  if (gx.again) { gx.again = false; if (gs.dirty) gsSync(); }
+}
+const gsSum = s => T('{a} חשבונות, {t} תנועות, {g} יעדים', { a: (s.accounts || []).length, t: (s.txns || []).length, g: (s.goals || []).length });
+function gsAsk() {
+  const p = gx.pending; if (!p) return;
+  const rs = p.o && p.o.state && typeof p.o.state === 'object' ? MP.sanitize(p.o.state) : MP.newState();
+  const when = p.o && typeof p.o.saved === 'string' && !isNaN(Date.parse(p.o.saved)) ? new Date(p.o.saved).toLocaleString(LOC, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  openModal(`<h2>${T('איזה נתונים לשמור?')}</h2>
+    <p class="small">${T('ב-Google Drive שלכם יש נתונים שונים מאלה שבמכשיר הזה. בחרו אילו נתונים להמשיך איתם. הנתונים האחרים יוחלפו.')}</p>
+    <div class="gs-cmp"><div><b>${T('ב-Google Drive')}</b><span class="small">${esc(gsSum(rs))}</span>${when ? `<span class="small">${esc(T('נשמר {d}', { d: when }))}</span>` : ''}</div>
+    <div><b>${T('במכשיר הזה')}</b><span class="small">${esc(gsSum(st))}</span></div></div>
+    <div class="row" style="margin-top:12px"><button class="pri" data-act="gs-remote">${T('הנתונים מ-Google Drive')}</button><button class="pri" data-act="gs-local">${T('הנתונים מהמכשיר הזה')}</button></div>
+    <p class="small" style="margin-top:10px">${T('לא בטוחים?')} <button type="button" class="link" data-act="backup">${T('שמרו קודם קובץ גיבוי של המכשיר הזה')}</button>.</p>`);
+}
+async function gsChoose(remote) {
+  const p = gx.pending, tok = gsTok(); gx.pending = null; closeModal();
+  if (!p || !tok) { gsSync(); return; }
+  try {
+    if (remote) { gsPull(p.o, p.f); toast(T('הנתונים מ-Google Drive נטענו.')); }
+    else { await gsPush(tok, p.f.id); toast(T('הנתונים מהמכשיר הזה נשמרו ב-Google Drive.')); }
+    gs.at = Date.now(); gx.status = 'ok'; gsKeep();
+  } catch (e) { gx.status = e instanceof GS.AuthError ? 'reauth' : 'err'; }
+  gsShow();
+}
+async function gsDeleteDrive() {
+  const tok = gsTok(); if (!tok) { gsSignIn(false); return; }
+  try {
+    const f = gs.fileId ? { id: gs.fileId } : await GS.find(tok);
+    if (f) await GS.remove(tok, f.id);
+    closeModal(); gsSignOut(T('הנתונים נמחקו מ-Google Drive, והמכשיר התנתק. הנתונים במכשיר הזה נשארו.'));
+  } catch (e) { toast(T('המחיקה מ-Google Drive נכשלה. נסו שוב.')); }
+}
+const G_ICON = '<svg class="gic" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+function gsStatusText() {
+  if (!gs.on) return '';
+  return { sync: T('מסנכרן עם Google Drive…'), reauth: T('צריך להתחבר שוב ל-Google'), err: T('לא מסונכרן: אין חיבור ל-Google. ננסה שוב.'), demo: T('הסנכרון מושהה בזמן הצגת הדוגמה'), ask: T('מחכה לבחירה שלכם') }[gx.status]
+    || (gs.at ? T('סונכרן עם Google Drive בשעה {t}', { t: new Date(gs.at).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }) }) : T('מחובר ל-Google'));
+}
+/* the button in the side bar and the line in Settings */
+function gsShow() {
+  const b = $('#gsBtn'); if (!b) return;
+  b.hidden = !gsOn();
+  if (!gsOn()) return;
+  b.dataset.st = gs.on ? (gx.status || 'ok') : 'out';
+  b.innerHTML = gs.on ? `${G_ICON}<span>${esc(gx.status === 'reauth' ? T('התחברות מחדש ל-Google') : gx.status === 'sync' ? T('מסנכרן…') : gx.status === 'err' ? T('לא מסונכרן') : T('מסונכרן ל-Drive'))}</span>` : `${G_ICON}<span>${esc(T('התחברות עם Google'))}</span>`;
+  b.title = gs.on ? (gs.email ? gs.email + ' · ' : '') + gsStatusText() : T('שמירת הנתונים ב-Google Drive שלכם, כדי שיהיו זמינים בכל מכשיר');
+  const s = $('#gsStat'); if (s) s.textContent = gsStatusText();
+}
+function gsSection() {
+  if (!gsOn()) return '';
+  if (!gs.on) return `<div class="sect"><b>${T('התחברות עם Google')}</b><p class="small">${T('התחברו עם חשבון Google, והנתונים יישמרו גם ב-Google Drive שלכם ויהיו זמינים בכל מכשיר שבו תתחברו. הם נשמרים בתיקייה מוסתרת של האפליקציה ב-Drive שלכם: אין לנו שרת, ואף אחד אחר לא מקבל אותם. בלי התחברות הכול ממשיך לעבוד כרגיל.')}</p>
+    <div class="row" style="margin-top:8px"><button class="gbtn" data-act="gs-in">${G_ICON}${T('התחברות עם Google')}</button></div></div>`;
+  return `<div class="sect"><b>${T('התחברות עם Google')}</b><p class="small">${gs.email ? T('מחובר בתור {e}.', { e: esc(gs.email) }) + ' ' : ''}<span id="gsStat">${esc(gsStatusText())}</span></p>
+    <p class="small">${T('כל שינוי נשמר גם ב-Google Drive שלכם. במכשיר אחר, התחברו עם אותו חשבון והנתונים ייטענו.')}</p>
+    <div class="row" style="margin-top:8px">${gx.status === 'reauth' ? `<button class="gbtn" data-act="gs-in">${G_ICON}${T('התחברות מחדש')}</button>` : `<button data-act="gs-sync">${T('סנכרון עכשיו')}</button>`}<button data-act="gs-out">${T('התנתקות')}</button><button data-act="gs-del" id="gsDel">${T('מחיקת הנתונים מ-Google Drive')}</button></div>
+    <p class="small" style="margin-top:6px">${T('התנתקות משאירה את הנתונים במכשיר הזה וב-Google Drive.')}</p></div>`;
+}
+/* on start: use the token, or quietly get a new one once per visit */
+function gsStart() {
+  if (!gsOn()) { gsShow(); return; }
+  if (gx.note) setTimeout(() => toast(gx.note === 'scope' ? T('כדי לשמור ב-Google Drive צריך לאשר את הגישה לתיקיית האפליקציה. נסו להתחבר שוב.') : T('ההתחברות ל-Google לא הצליחה. נסו שוב.')), 300);
+  if (gs.on && !gsTok() && gx.status !== 'reauth' && navigator.onLine && !ssGet('gtry')) { gsSignIn(true); return; }
+  if (gsTok()) ssSet('gtry', null);
+  if (gx.first) setTimeout(() => toast(T('התחברתם ל-Google. מעכשיו הנתונים נשמרים גם ב-Google Drive שלכם.')), 300);
+  gsShow(); gsSync();
+}
+window.addEventListener('online', () => { if (gs.on) gsSync(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && gs.on && !gx.busy && (gs.dirty || !gs.at || Date.now() - gs.at > 60e3)) gsSync(); });
 
 /* ---------- events ---------- */
 const armed = (b, label) => { if (b.dataset.armed === '1') return true; b.dataset.armed = '1'; b.textContent = T(label); return false; };
@@ -1062,7 +1228,7 @@ document.addEventListener('click', e => {
     case 'rng': ui.range = +d.n === 90 ? 90 : 30; render(); break;
     case 'close': closeModal(); break;
     case 'demo': loadDemo(); toast(T('נטען משק בית לדוגמה.')); break;
-    case 'clear-demo': wipeAll(); ui.view = 'home'; render(); break;
+    case 'clear-demo': wipeAll(); ui.view = 'home'; render(); if (gs.on) { gs.base = null; gs.dirty = false; gsKeep(); gsSync(); } break;
     case 'm-1': ui.ym = MP.addM(ui.ym, -1); render(); break;
     case 's-1': ui.sumYm = MP.addM(ui.sumYm || MP.addM(TODAY.slice(0, 7), -1), -1); render(); break;
     case 's+1': { const n = MP.addM(ui.sumYm || MP.addM(TODAY.slice(0, 7), -1), 1); if (n <= TODAY.slice(0, 7)) { ui.sumYm = n; render(); } break; }
@@ -1085,12 +1251,18 @@ document.addEventListener('click', e => {
       setLang($('#sLang').value); MP.reconcile(st); save(); closeModal(); render(); toast(T('ההגדרות נשמרו.')); break;
     }
     case 'backup': backup(); break;
+    case 'gs': if (!gs.on || gx.status === 'reauth') gsSignIn(false); else { openSettings(); const el = $('#gsStat'); if (el) el.closest('.sect').scrollIntoView({ block: 'center' }); } break;
+    case 'gs-in': gsSignIn(false); break;
+    case 'gs-sync': gsSync(); break;
+    case 'gs-out': closeModal(); gsSignOut(T('התנתקתם מ-Google. הנתונים נשארו במכשיר הזה וב-Google Drive.')); break;
+    case 'gs-del': if (!armed(b, 'לחצו שוב כדי למחוק מ-Google Drive')) return; gsDeleteDrive(); break;
+    case 'gs-remote': case 'gs-local': gsChoose(d.act === 'gs-remote'); break;
     case 'install': if (instEvt) { instEvt.prompt(); instEvt.userChoice.finally(() => { instEvt = null; $('#instBtn').hidden = true; }); } break;
     case 'bk-new': openConnect(); break;
     case 'bk-save': saveConnect(b); break;
     case 'bk-all': syncAll(); break;
     case 'otp-ok': case 'otp-no': { const code = d.act === 'otp-ok' ? ($('#otpCode').value || '') : ''; if (d.act === 'otp-ok' && !code.trim()) { $('#otpCode').focus(); return; } BANK.answerOtp(+d.n, code); closeModal(); break; }
-    case 'wipe': if (!armed(b, 'לחצו שוב כדי למחוק הכול')) return; wipeAll(); closeModal(); ui.view = 'home'; render(); break;
+    case 'wipe': if (!armed(b, 'לחצו שוב כדי למחוק הכול')) return; wipeAll(); if (gs.on) gsSignOut(); closeModal(); ui.view = 'home'; render(); break;
   }
 });
 document.addEventListener('change', e => {
@@ -1158,7 +1330,7 @@ document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.bod
 document.addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); document.body.classList.remove('dragging'); handleFiles(e.dataTransfer.files); });
 
 let startLang = 'he'; try { startLang = localStorage.getItem(LK + 'lang') || ((navigator.language || '').startsWith('he') ? 'he' : 'he'); } catch (e) { }
-setLang(startLang); load(); render(); refreshBank();
+gsReturn(); setLang(startLang); load(); render(); refreshBank(); gsStart();
 if (fxDue()) fxRefresh();
 setInterval(() => { if (!document.hidden) fxRefresh(); }, FX_EVERY);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && fxDue()) fxRefresh(); });
