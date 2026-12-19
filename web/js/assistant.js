@@ -361,7 +361,13 @@ const HELP = () => [
   '"קניתי היום בסופר ב-350"',
   '"יש לי 15,000 בעו"ש ו-40 אלף בחיסכון"',
   '"רוצה לחסוך 30,000 לרכב עד יוני"',
-  '"תמחק את החשמל" · "בטל" · "מה רשמת?"'
+  '"תמחק את החשמל" · "בטל" · "מה רשמת?"',
+  'ואפשר לשאול על הכסף:',
+  '"כמה הוצאתי על סופר החודש?" · "השוואה לחודש שעבר"',
+  '"איפה אני חורג?" · "כמה נשאר לי השבוע?"',
+  '"אפשר לקנות מקרר ב-4,000?" · "מה החיובים הקבועים שלי?"',
+  '"איך אפשר לחסוך?" · "יהיה לי מינוס בחודש הקרוב?"',
+  '"כל מה ששופרסל זה סופר" · "תקציב לאוכל בחוץ 800"'
 ];
 
 /* ---------- going over what was imported ---------- */
@@ -453,6 +459,16 @@ Engine.prototype.handle = function (MP, st, text, today, fmt) {
   const p = parse(text, today);
   const top = this.pending[0];
   this._fmt = fmt;
+  /* questions about the money ("כמה הוצאתי על סופר החודש?"), rules and budgets: assistant-ask.js */
+  if (api.Ask && (!p.cmd || (top && top.type === 'confirm') || p.cmd === 'review' && /[?]\s*$|^\s*(?:כמה|מה|איפה|how|what)/iu.test(text))) {
+    const r = api.Ask.handle(MP, st, text, today, fmt, this);
+    if (r) {
+      const t2 = this.pending[0];
+      /* a question in the middle of going over the files: answer it, then ask the open question again */
+      if (!r.ask && t2 && t2.type === 'rev') { r.ask = t2.q; r.opts = t2.opts; }
+      return { saved: [], ...r };
+    }
+  }
   /* going over the imported data, one question at a time */
   if (p.cmd === 'review') {
     out.kind = 'review'; out.lines = importSummary(MP, st, today, fmt);
@@ -582,9 +598,12 @@ Engine.prototype.handle = function (MP, st, text, today, fmt) {
   if (this.pending.length && this.pending[0].type === 'topic' && !out.ask) out.ask = null;
   return out;
 };
-Engine.prototype.greet = function (MP, st) {
+Engine.prototype.greet = function (MP, st, today) {
   const T = MP.T;
-  const lines = [T('היי! ספרו לי במילים שלכם על ההכנסות וההוצאות, ואני אמלא את הנתונים בשבילכם.'), T('אפשר גם ללחוץ על המיקרופון ולדבר.')];
+  const lines = st.txns.length ? [T('היי! אפשר לשאול אותי על הכסף שלכם, למשל "כמה הוצאתי על סופר החודש?", או לספר לי על הכנסה או הוצאה ואני ארשום.')]
+    : [T('היי! ספרו לי במילים שלכם על ההכנסות וההוצאות, ואני אמלא את הנתונים בשבילכם.'), T('אפשר גם ללחוץ על המיקרופון ולדבר.')];
+  const tip = today && api.Ask ? api.Ask.briefing(MP, st, today) : null;
+  if (tip) lines.push(tip);
   this.pending = this.pending.filter(x => x.type !== 'topic');
   if (st.txns.some(t => t.imp)) {
     const n = countUnclear(MP, st);
@@ -595,7 +614,7 @@ Engine.prototype.greet = function (MP, st) {
   return { lines, ask: q };
 };
 
-const api = { parse, amounts, nextReview, importSummary, goalDate, lastDay, Engine, chatItems, CHAT_FP, HELP };
+const api = { parse, amounts, bestCat, nextReview, importSummary, goalDate, lastDay, Engine, chatItems, CHAT_FP, HELP };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 if (root) root.MPAssistant = api;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null));

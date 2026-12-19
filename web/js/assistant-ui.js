@@ -7,13 +7,14 @@ const MP = root.MP, A = root.MPAssistant, T = (s, p) => MP.T(s, p);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'moneyplan:chat';
 const SR = root.SpeechRecognition || root.webkitSpeechRecognition;
-let ctx = null, eng = null, log = [], snaps = {}, open = false, rec = null, listening = false, mounted = false, busy = false;
+let ctx = null, eng = null, log = [], snaps = {}, open = false, rec = null, listening = false, mounted = false, busy = false, big = false, hist = [], hi = -1;
+const GO = ['home', 'budget', 'tx', 'goals', 'ops', 'review', 'accounts', 'add', 'plan'];
 
 const load = () => {
   try { const j = JSON.parse(localStorage.getItem(KEY)); if (j && typeof j === 'object') { eng = new A.Engine(j.eng); log = Array.isArray(j.log) ? j.log.filter(m => m && typeof m === 'object').slice(-60) : []; return; } } catch (e) { }
   eng = new A.Engine(); log = [];
 };
-const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ eng: eng.toJSON(), log: log.slice(-60).map(m => ({ who: m.who, text: m.text, lines: m.lines, ask: m.ask, ok: m.ok, opts: m.opts })) })); } catch (e) { } };
+const store = () => { try { localStorage.setItem(KEY, JSON.stringify({ eng: eng.toJSON(), log: log.slice(-60).map(m => ({ who: m.who, text: m.text, lines: m.lines, ask: m.ask, ok: m.ok, opts: m.opts, bars: m.bars, legend: m.legend, go: m.go })) })); } catch (e) { } };
 const fmt = (n, cur) => {
   const c = cur || (ctx && ctx.st().settings.cur) || 'ILS';
   try { return new Intl.NumberFormat(MP.lang === 'en' ? 'en-IL' : 'he-IL', { style: 'currency', currency: c, maximumFractionDigits: n % 1 && Math.abs(n) < 100 ? 2 : 0 }).format(n); } catch (e) { return n + ' ' + c; }
@@ -23,6 +24,7 @@ const $ = s => document.getElementById(s);
 
 const ICON_CHAT = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>';
 const ICON_MIC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const ICON_BIG = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 const ICON_SEND = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>';
 
 function build() {
@@ -40,6 +42,17 @@ function build() {
     else if (a === 'undo') undo(b.dataset.id);
     else if (a === 'chip') send(b.dataset.text);
     else if (a === 'clear') { log = []; eng = new A.Engine(); snaps = {}; store(); greet(); }
+    else if (a === 'big') { big = !big; pan.classList.toggle('big', big); b.setAttribute('aria-pressed', String(big)); }
+  });
+  /* a button that opens a screen: on a phone the chat covers the page, so it steps aside (the app itself handles data-go) */
+  pan.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b && matchMedia('(max-width:640px)').matches) toggle(false); }, true);
+  /* arrow up and down bring back what was written before, like a terminal */
+  pan.addEventListener('keydown', e => {
+    if (e.target.id !== 'asIn' || !hist.length || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    if (e.key === 'ArrowUp' && e.target.value && hi === -1) return;
+    e.preventDefault();
+    hi = e.key === 'ArrowUp' ? Math.min(hist.length - 1, hi + 1) : hi - 1;
+    e.target.value = hi >= 0 ? hist[hist.length - 1 - hi] : '';
   });
   pan.addEventListener('submit', e => { e.preventDefault(); const i = $('asIn'); const v = i.value.trim(); if (v) { i.value = ''; send(v); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && open && document.getElementById('ov').hidden) toggle(false); });
@@ -48,12 +61,12 @@ function build() {
 function frame() {
   const pan = $('asPan');
   pan.setAttribute('aria-label', T('עוזר הנתונים'));
-  pan.innerHTML = `<div class="as-head"><div><b>${T('עוזר הנתונים')}</b><span class="small">${T('ספרו במילים שלכם, ואני אמלא')}</span></div>
-      <button type="button" class="link sm" data-as="clear">${T('שיחה חדשה')}</button><button type="button" class="as-x" data-as="close" aria-label="${esc(T('סגירה'))}">×</button></div>
+  pan.innerHTML = `<div class="as-head"><div><b>${T('עוזר הנתונים')}</b><span class="small">${ctx.st().txns.length ? T('שאלו על הכסף, או ספרו ואני אמלא') : T('ספרו במילים שלכם, ואני אמלא')}</span></div>
+      <button type="button" class="link sm" data-as="clear">${T('שיחה חדשה')}</button><button type="button" class="as-x as-big" data-as="big" aria-pressed="${big}" aria-label="${esc(T('הגדלת החלון'))}" title="${esc(T('הגדלת החלון'))}">${ICON_BIG}</button><button type="button" class="as-x" data-as="close" aria-label="${esc(T('סגירה'))}">×</button></div>
     <div class="as-log" id="asLog" role="log" aria-live="polite"></div>
     <div class="as-chips" id="asChips"></div>
     <form class="as-in" id="asForm" autocomplete="off">
-      <input id="asIn" type="text" maxlength="500" enterkeyhint="send" placeholder="${esc(T('למשל: משכורת 12,000, שכר דירה 4,500'))}" aria-label="${esc(T('הודעה לעוזר'))}">
+      <input id="asIn" type="text" maxlength="500" enterkeyhint="send" placeholder="${esc(ctx.st().txns.length ? T('שאלו או ספרו לי…') : T('למשל: משכורת 12,000, שכר דירה 4,500'))}" aria-label="${esc(T('הודעה לעוזר'))}">
       ${SR ? `<button type="button" class="as-mic" id="asMic" data-as="mic" aria-label="${esc(T('דיבור'))}" title="${esc(T('דיבור'))}">${ICON_MIC}</button>` : ''}
       <button type="submit" class="pri as-send" aria-label="${esc(T('שליחה'))}">${ICON_SEND}</button>
     </form>
@@ -65,21 +78,37 @@ function paint() {
   const last = [...log].reverse().find(m => m.undo && snaps[m.undo]), lastAsk = log[log.length - 1];
   L.innerHTML = log.map(m => {
     if (m.who === 'me') return `<div class="as-m me"><p>${esc(m.text)}</p></div>`;
-    const body = (m.lines || []).map((l, i) => `<p${m.ok && m.ok[i] ? ' class="ok"' : ''}>${m.ok && m.ok[i] ? '<span aria-hidden="true">✓ </span>' : ''}${esc(l)}</p>`).join('');
+    const body = (m.lines || []).map((l, i) => `<p${m.ok && m.ok[i] ? ' class="ok"' : ''}>${m.ok && m.ok[i] ? '<span aria-hidden="true">✓ </span>' : ''}${esc(l)}</p>`).join('') + barsHtml(m)
+      + (m.go && GO.includes(m.go.to) ? `<button type="button" class="sm as-go" data-go="${esc(m.go.to)}">${esc(T(m.go.label))} ${MP.lang === 'en' ? '→' : '←'}</button>` : '');
     const u = m.undo && last === m ? `<button type="button" class="link sm" data-as="undo" data-id="${esc(m.undo)}">${T('ביטול השינוי')}</button>` : '';
     /* answer buttons only on the latest question */
     const o = m.opts && m.opts.length && m === lastAsk ? `<div class="as-opts">${m.opts.map(x => `<button type="button" class="sm" data-as="chip" data-text="${esc(T(x.label))}">${esc(T(x.label))}</button>`).join('')}</div>` : '';
     return (body || u ? `<div class="as-m bot">${body}${u}</div>` : '') + (m.ask ? `<div class="as-m bot ask"><p>${esc(m.ask)}</p>${o}</div>` : '');
   }).join('');
   L.scrollTop = L.scrollHeight;
-  const imp = ctx.st().txns.some(t => t.imp);
-  const chips = (imp ? ['תעבור על מה שהעליתי'] : []).concat(!log.some(m => m.who === 'me') ? ['המשכורת שלי 12,000', 'שכר דירה 4,500 וארנונה 600', 'יש לי 15,000 בעו"ש', 'עזרה']
-    : ['מה רשמת?', 'בטל', 'עזרה']);
-  $('asChips').innerHTML = chips.map(c => `<button type="button" class="sm" data-as="chip" data-text="${esc(T(c))}">${esc(T(c))}</button>`).join('');
+  $('asChips').innerHTML = chips().map(c => `<button type="button" class="sm" data-as="chip" data-text="${esc(T(c))}">${esc(T(c))}</button>`).join('');
+}
+
+/* a small bar chart under an answer: the bar is this period, the thin line the one it is compared with */
+function barsHtml(m) {
+  if (!Array.isArray(m.bars) || !m.bars.length) return '';
+  const pc = v => Math.max(0, Math.min(100, +v || 0));
+  return `<div class="as-bars" role="list">${m.bars.slice(0, 8).map(b => `<div class="as-bar" role="listitem"><span class="l">${esc(b.l)}</span><span class="tr"><i style="width:${pc(b.v)}%"></i>${b.b !== undefined ? `<u style="inset-inline-start:${pc(b.b)}%"></u>` : ''}</span><span class="v num">${esc(b.t)}</span></div>`).join('')}</div>${m.legend ? `<p class="small as-leg">${esc(m.legend)}</p>` : ''}`;
+}
+
+/* suggestions under the chat: what fits the screen the person is on, then what fits their data */
+function chips() {
+  const st = ctx.st(), imp = st.txns.some(t => t.imp), view = ctx.view ? ctx.view() : 'home', talked = log.some(m => m.who === 'me');
+  if (!st.txns.length) return !talked ? ['המשכורת שלי 12,000', 'שכר דירה 4,500 וארנונה 600', 'יש לי 15,000 בעו"ש', 'עזרה'] : ['מה רשמת?', 'בטל', 'עזרה'];
+  const byView = { budget: ['איפה אני חורג?', 'השוואה לחודש שעבר'], tx: ['מה ההוצאות הגדולות החודש?', 'כל מה ששופרסל זה סופר'], goals: ['איך אני עומד ביעדים?', 'אפשר לקנות מקרר ב-4,000?'],
+    ops: ['איך אפשר לחסוך?', 'מה החיובים הקבועים שלי?'], home: ['כמה נשאר לי השבוע?', 'יהיה לי מינוס בחודש הקרוב?'] };
+  const base = ['כמה הוצאתי החודש?', 'איפה אני חורג?', 'השוואה לחודש שעבר', 'כמה נשאר לי השבוע?', 'איך אפשר לחסוך?', 'מה החיובים הקבועים שלי?'];
+  const list = [...(imp && !talked ? ['תעבור על מה שהעליתי'] : []), ...(byView[view] || []), ...base, ...(talked ? ['בטל'] : []), 'עזרה'];
+  return list.filter((c, i) => list.indexOf(c) === i).slice(0, 8);
 }
 
 function greet() {
-  const g = eng.greet(MP, ctx.st());
+  const g = eng.greet(MP, ctx.st(), today());
   log.push({ who: 'bot', lines: g.lines, ask: g.ask, opts: g.opts });
   store(); paint();
 }
@@ -98,11 +127,12 @@ function send(text) {
   try {
     const st = ctx.st();
     log.push({ who: 'me', text: String(text).slice(0, 500) });
+    hist = hist.concat(String(text).slice(0, 500)).slice(-30); hi = -1;
     const snap = JSON.stringify(st, (k, v) => k.startsWith('_') ? undefined : v);
     const r = eng.handle(MP, st, text, today(), fmt);
     if (r.kind === 'undo') { const m = [...log].reverse().find(x => x.undo && snaps[x.undo]); if (m) undo(m.undo, true); else log.push({ who: 'bot', lines: [T('אין שינוי לבטל.')] }); }
     else {
-      const m = { who: 'bot', lines: r.lines, ask: r.ask, opts: r.ask ? r.opts : null, ok: r.lines.map(() => r.changed && r.kind === 'ok') };
+      const m = { who: 'bot', lines: r.lines, ask: r.ask, opts: r.ask ? r.opts : null, ok: r.lines.map(() => r.changed && r.kind === 'ok'), bars: r.bars, legend: r.legend, go: r.go };
       if (r.changed) { const id = 'u' + Date.now().toString(36); snaps[id] = snap; m.undo = id; ctx.save(); ctx.render(); }
       log.push(m);
     }
